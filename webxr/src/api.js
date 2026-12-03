@@ -29,11 +29,32 @@ const json = (data, status = 200) => new Response(JSON.stringify(data), { header
 
 const isKey = (value) => typeof value === "string" && /^sk-[a-zA-Z0-9_-]{12,200}$/.test(value);
 
-export function turnAvailability(managedKey) {
-  return json({ managed: isKey(managedKey) });
+export async function readRequestJson(request, byteLimit) {
+  try {
+    const reader = request.body.getReader();
+    const decoder = new TextDecoder();
+    let raw = "", size = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > byteLimit) {
+        await reader.cancel();
+        return { error: json({ error: "size" }, 413) };
+      }
+      raw += decoder.decode(value, { stream: true });
+    }
+    return { body: JSON.parse(raw + decoder.decode()) };
+  } catch {
+    return { error: json({ error: "format" }, 400) };
+  }
 }
 
-export async function handleTurn(request, fetchUpstream = fetch, { managedKey, reserveManaged } = {}) {
+export function turnAvailability(managedKey, elevenLabs = false) {
+  return json({ managed: isKey(managedKey), elevenLabs });
+}
+
+export async function handleTurn(request, fetchUpstream = fetch, { managedKey, reserveManaged, speechGrant } = {}) {
   if (request.method !== "POST") return json({ error: "method" }, 405);
   if (request.headers.get("Origin") && request.headers.get("Origin") !== new URL(request.url).origin) {
     return json({ error: "origin" }, 403);
@@ -44,26 +65,8 @@ export async function handleTurn(request, fetchUpstream = fetch, { managedKey, r
   const personalKey = request.headers.get("X-Nara-Key")?.trim();
   const secret = personalKey || managedKey;
   if (!isKey(secret)) return json({ error: "key" }, 401);
-  let body;
-  try {
-    const reader = request.body.getReader();
-    let size = 0;
-    let raw = "";
-    const decoder = new TextDecoder();
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > 48000) {
-        await reader.cancel();
-        return json({ error: "size" }, 413);
-      }
-      raw += decoder.decode(value, { stream: true });
-    }
-    body = JSON.parse(raw + decoder.decode());
-  } catch {
-    return json({ error: "format" }, 400);
-  }
+  const { body, error } = await readRequestJson(request, 48000);
+  if (error) return error;
   const configuration = buildTurn(body);
   if (!configuration) return json({ error: "turn" }, 400);
   if (!personalKey && reserveManaged) {
@@ -92,9 +95,9 @@ export async function handleTurn(request, fetchUpstream = fetch, { managedKey, r
     } catch {
       output = answer;
     }
-    const result = typeof output === "string" ? output.trim().replace(/\s+/g, " ").slice(0, 600) : "";
+    const result = typeof output === "string" ? output.trim().replace(/\s+/g, " ").slice(0, 600).trimEnd() : "";
     if (!result) return json({ error: "empty" }, 502);
-    return json({ text: result });
+    return json({ text: result, speech: speechGrant?.(result, body.language, body.speaker) });
   } catch (error) {
     return json({ error: /Abort|Timeout/.test(error.name) ? "timeout" : "provider" }, 502);
   }

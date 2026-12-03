@@ -1,4 +1,7 @@
+import { playElevenSpeech } from "./eleven-speech.js";
+
 let context;
+let remoteSpeech;
 let current;
 let generation = 0;
 let ttsWorker;
@@ -26,11 +29,24 @@ export function audioUnlock() {
 
 export function stopVoice() {
   generation++;
+  remoteSpeech?.abort();
+  remoteSpeech = null;
   if (current) {
     try { current.stop(); } catch {}
   }
   current = null;
   globalThis.speechSynthesis?.cancel();
+}
+
+function voiceOutput(audio, pan) {
+  const gain = audio.createGain();
+  gain.gain.value = .85;
+  const stereo = audio.createStereoPanner?.();
+  if (stereo) {
+    stereo.pan.value = Math.max(-.85, Math.min(.85, pan || 0));
+    gain.connect(stereo).connect(audio.destination);
+  } else gain.connect(audio.destination);
+  return gain;
 }
 
 async function sound(key, bufferProvider, pan, turn, onStart) {
@@ -47,14 +63,7 @@ async function sound(key, bufferProvider, pan, turn, onStart) {
   if (turn !== generation || audio.state === "closed") return false;
   const source = audio.createBufferSource();
   source.buffer = decoded;
-  const gain = audio.createGain();
-  gain.gain.value = .85;
-  source.connect(gain);
-  const stereo = audio.createStereoPanner?.();
-  if (stereo) {
-    stereo.pan.value = Math.max(-.85, Math.min(.85, pan || 0));
-    gain.connect(stereo).connect(audio.destination);
-  } else gain.connect(audio.destination);
+  source.connect(voiceOutput(audio, pan));
   current = source;
   const play = new Promise(resolve => {
     let timer;
@@ -182,12 +191,24 @@ function voiceAudio(line, language, progress) {
 }
 
 export function prepareLine(line, language) {
-  if (line.text && !hasBrowserVoice(language)) voiceAudio(line, language).catch(() => {});
+  if (!line.speech && line.text && !hasBrowserVoice(language)) voiceAudio(line, language).catch(() => {});
 }
 
 export async function speak(line, language, pan, { progress, onStart } = {}) {
   stopVoice();
   const turn = generation;
+  if (line.speech) {
+    const audio = audioUnlock();
+    if (audio) {
+      const controller = remoteSpeech = new AbortController();
+      try {
+        if (await playElevenSpeech(line, language, audio, voiceOutput(audio, pan), controller, onStart)) return true;
+      } catch {} finally {
+        if (remoteSpeech === controller) remoteSpeech = null;
+      }
+      if (turn !== generation) return false;
+    }
+  }
   if (line.voice && line.profile) {
     const path = clipPath(line.profile, line.voice, language);
     try {

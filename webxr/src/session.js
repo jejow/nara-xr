@@ -91,6 +91,7 @@ export class PracticeSession {
     return {
       kind,
       language: this.language,
+      speaker: who?.profile?.portrait,
       topic: cut(material.topic || this.deck.title, 120),
       summary: cut(material.summary, 1800),
       slides: cut(contents.filter(Boolean).join(" · "), 4200),
@@ -118,7 +119,7 @@ export class PracticeSession {
       const result = await response.json();
       if (controller.signal.aborted) return null;
       if (response.ok && typeof result.text === "string" && result.text.trim()) {
-        const line = { text: cut(result.text, 600), profile: who?.profile };
+        const line = { text: cut(result.text, 600), profile: who?.profile, speech: result.speech };
         this.prepare?.(line, this.language);
         return line;
       }

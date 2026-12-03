@@ -15,6 +15,7 @@ let deck = sampleDeck, pageIndex = 0, viewer, roster = [], profiles = [], import
 let ready = false, xrAvailable = false, recording = false, micPending = false;
 let localKey = "", keyResult = "", sessionMessage = "", roomMessage = "";
 let sharedAI = false, checkingAI = true;
+let cloudSpeech = false;
 let microphoneState = "micIdle", microphonePercent = 0;
 let voiceState = "voiceStandby", audioSignature = "", audioRevision = 0;
 let speaking = null, spokenLine = null, lastLine = null, voiceSerial = 0;
@@ -98,7 +99,7 @@ async function preloadMicrophone() {
 
 function preloadAudio() {
   const useAI = wantsAI();
-  const signature = [settings.language, useAI, settings.audio, settings.preloadVoice].join(":");
+  const signature = [settings.language, useAI, settings.audio, settings.preloadVoice, cloudSpeech].join(":");
   if (signature === audioSignature) return;
   audioSignature = signature;
   const revision = ++audioRevision;
@@ -115,7 +116,7 @@ function preloadAudio() {
     preloadMicrophone();
     if (!useAI || !settings.audio) return;
     try {
-      await prepareVoice(language, roster[0]?.profile);
+      if (!cloudSpeech) await prepareVoice(language, roster[0]?.profile);
       if (revision === audioRevision) voiceState = "voiceReady";
     } catch {
       if (revision === audioRevision) voiceState = "voiceStandby";
@@ -127,7 +128,11 @@ function preloadAudio() {
 async function checkAI() {
   try {
     const response = await fetch("/api/availability", { cache: "no-store", signal: AbortSignal.timeout(5000) });
-    if (response.ok) sharedAI = (await response.json()).managed === true;
+    if (response.ok) {
+      const availability = await response.json();
+      sharedAI = availability.managed === true;
+      cloudSpeech = availability.elevenLabs === true;
+    }
   } catch {}
   checkingAI = false;
   if (session.phase === "presenting") session.context.managed = sharedAI;
@@ -331,6 +336,7 @@ function interruptVoice() {
 async function playLine(line) {
   lastLine = line;
   if (!settings.audio || !line?.text) { refresh(); return; }
+  if (line.speech) document.title = "NARA | Studio Presentasi | elevenlabs.io";
   interruptVoice();
   const id = voiceSerial;
   spokenLine = line;
@@ -412,7 +418,7 @@ async function primary() {
     if (settings.mode === "live" && !hasAI() && !checkingAI) session.notice = "key";
     if (settings.audio && settings.preloadVoice) {
       prepareRecordings(session.picks, session.language);
-      if (session.canAskAI) prepareVoice(session.language, session.picks[0]?.profile).catch(() => {});
+      if (session.canAskAI && !cloudSpeech) prepareVoice(session.language, session.picks[0]?.profile).catch(() => {});
     }
   } else if (session.phase === "presenting") {
     session.addNotes($("draft").value);

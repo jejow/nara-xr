@@ -23,7 +23,7 @@ Pilih berkas materi sebelum masuk VR. Panel di headset menyediakan mikrofon, pap
 
 - Unggah PPTX, PPT, PDF, atau gambar maksimal 35 MB, sampai 60 slide. PDF mempertahankan desain. Pratinjau PPTX mendukung teks, gambar, bentuk dasar, dan tabel. PPT lama mengambil isi teks per slide. Aktifkan OCR di pengaturan sebelum mengimpor gambar jika diperlukan.
 - Mode otomatis memakai `gpt-6.1-sol` lewat AISUBS ketika server siap. Mode offline memakai rekaman dan naskah dari build. Opsi kunci pribadi menyimpannya hanya di browser pemilik. Mode AI mengirim konteks teks ke AISUBS melalui server aplikasi.
-- Model suara dan mikrofon dimuat otomatis di latar belakang. Browser mentranskrip rekaman di perangkat. Tinjau atau edit hasilnya sebelum dikirim. Dialog AI memakai suara lokal yang tersedia atau Piper. Pengunduhan awal model suara memerlukan internet.
+- Browser mentranskrip rekaman mikrofon di perangkat. Tinjau atau edit hasilnya sebelum dikirim. Dialog AI di Netlify dapat memakai ElevenLabs. Suara di perangkat dan Piper tersedia sebagai cadangan. Pengunduhan awal model lokal memerlukan internet.
 - Materi, ruang, bahasa, durasi, topik, pilihan kamera, dan pilihan suara tersimpan di browser yang sama.
 
 ## Aset
@@ -42,6 +42,13 @@ Saat deploy Worker, binding `ASSETS` menunjuk ke `dist/client`. Handler dan aset
 ## Hosting di Netlify
 
 Jalankan dari folder `webxr`. Netlify menyajikan `dist/client` dan menjalankan tanya jawab AISUBS di `/api/turn`.
+
+Untuk membacakan dialog AI dengan ElevenLabs Flash v2.5, atur dua environment variable di Netlify untuk Production dan Functions, lalu deploy ulang.
+
+- **ELEVENLABS_API_KEY** menyimpan secret ElevenLabs dengan akses Text to Speech.
+- **ELEVENLABS_VOICE_IDS** memuat satu atau beberapa Voice ID dari My Voices yang dapat digunakan lewat API akun tersebut, dipisahkan koma. NARA memilih suara berdasarkan profil NPC.
+
+Saat audio aktif, server mengirim teks dialog NPC ke ElevenLabs dengan pilihan suara dan bahasa. Browser memutar streaming PCM 24 kHz dari posisi penanya dan memakai suara lokal jika layanan gagal. Mode offline memakai rekaman proyek. Pemutaran ulang dialog yang selesai memakai salinan audio dalam memori sesi. Fungsi suara memakai batas bersama 120 permintaan per hari WIB. Saat dialog ElevenLabs diputar, judul halaman mencantumkan elevenlabs.io untuk atribusi.
 
 ```powershell
 npm run build:netlify
