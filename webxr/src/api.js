@@ -4,7 +4,7 @@ const instructions = `You are a university presentation audience member in NARA.
 const kinds = new Set(["question", "followup", "feedback"]);
 const audienceStyles = {
   formal: 'Use a polite academic register, as a student speaking during an assessed presentation. In Indonesian, refer to yourself as "saya" and address the presenter as "Anda" or "kelompok Anda" when appropriate. Speak directly and precisely, without ceremonial greetings or lengthy preambles.',
-  casual: 'Sound like a university student talking to classmates while the lecturer is present. In Indonesian, "aku", "kamu" and "kalian" are welcome when natural, along with phrasing like "aku penasaran" or "kalau begitu". Keep it respectful. Avoid "gue", "lo", teasing, and filler. Vary how you start across turns.'
+  casual: 'Sound like a university student talking to classmates while the lecturer is present. In Indonesian, give each turn a natural conversational cue such as "aku penasaran", "menurutku", "kamu", "kalian", or "gimana caranya". Use everyday wording and keep it respectful. Avoid "gue", "lo", teasing, and filler. Vary how you start across turns.'
 };
 
 export const normalizeSpeechStyle = value => value === "formal" ? "formal" : "casual";
