@@ -37,7 +37,10 @@ test("a generated turn authorizes its speaker and streams the first bytes before
   const response = await streamSpeech(post("/api/speech", { ...line, language }), config, reserve, (url, options) => {
     assert.equal(new URL(url).pathname, "/v1/text-to-speech/voiceB/stream");
     assert.equal(new URL(url).searchParams.get("output_format"), "pcm_24000");
-    assert.deepEqual(JSON.parse(options.body), { model_id: "eleven_flash_v2_5", language_code: "id", text });
+    assert.deepEqual(JSON.parse(options.body), {
+      model_id: "eleven_flash_v2_5", language_code: "id", text,
+      voice_settings: { stability: .48, similarity_boost: .74, speed: .98, use_speaker_boost: false }
+    });
     assert.equal(options.headers["xi-api-key"], config.key);
     return new Response(new ReadableStream({ start(stream) { controller = stream; } }));
   });

@@ -78,7 +78,8 @@ export class PracticeSession {
 
   local(key, profile) {
     const entry = this.script.find(row => row.key === key);
-    return { voice: key, text: (entry?.[this.language] || "").replace("{name}", profile?.label || ""), profile };
+    const language = this.language;
+    return { voice: key, text: (entry?.[language] || "").replace("{name}", profile?.label || ""), profile, language };
   }
 
   snapshot(kind, who) {
@@ -119,7 +120,7 @@ export class PracticeSession {
       const result = await response.json();
       if (controller.signal.aborted) return null;
       if (response.ok && typeof result.text === "string" && result.text.trim()) {
-        const line = { text: cut(result.text, 600), profile: who?.profile, speech: result.speech };
+        const line = { text: cut(result.text, 600), profile: who?.profile, language: this.language, speech: result.speech };
         this.prepare?.(line, this.language);
         return line;
       }

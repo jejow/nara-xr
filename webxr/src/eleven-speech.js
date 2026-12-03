@@ -1,17 +1,25 @@
 const sampleRate = 24000;
+const initialBytes = sampleRate * 2 * .12;
+const blockBytes = sampleRate * 2 * .04;
 const rendered = new WeakMap();
 
 // Fetch and play signed 16-bit mono PCM as it arrives. Network chunks can end mid-sample.
 export async function playElevenSpeech(line, language, audio, output, controller, onStart) {
   const signal = controller.signal;
   const sources = new Set();
-  let drained;
+  let reader, drained;
   const stop = () => {
-    for (const source of sources) source.stop();
+    for (const source of sources) {
+      source.onended = null;
+      try { source.stop(); } catch {}
+      source.disconnect();
+    }
+    sources.clear();
+    reader?.cancel().catch(() => {});
     drained?.();
   };
   signal.addEventListener("abort", stop, { once: true });
-  let reader, timer, started = false;
+  let timer, started = false;
   let nextTime = 0;
   try {
     const cached = rendered.get(line.speech);
@@ -45,7 +53,8 @@ export async function playElevenSpeech(line, language, audio, output, controller
         pending = data;
         watch();
       }
-      if (pending.length >= 4096 || (done && pending.length >= 2)) {
+      const minBytes = started ? blockBytes : initialBytes;
+      if (pending.length >= minBytes || (done && pending.length >= 2)) {
         const frames = Math.floor(pending.length / 2);
         const buffer = audio.createBuffer(1, frames, sampleRate);
         const samples = buffer.getChannelData(0);
@@ -61,7 +70,7 @@ export async function playElevenSpeech(line, language, audio, output, controller
           sources.delete(source);
           if (!sources.size) drained?.();
         };
-        const start = Math.max(audio.currentTime + .006, nextTime);
+        const start = Math.max(audio.currentTime + .016, nextTime);
         source.start(start);
         nextTime = start + buffer.duration;
         if (!started) { started = true; onStart?.(); }
@@ -80,7 +89,5 @@ export async function playElevenSpeech(line, language, audio, output, controller
     clearTimeout(timer);
     signal.removeEventListener("abort", stop);
     stop();
-    output.disconnect();
-    await reader?.cancel().catch(() => {});
   }
 }

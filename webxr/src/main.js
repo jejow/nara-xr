@@ -18,6 +18,7 @@ let sharedAI = false, checkingAI = true;
 let cloudSpeech = false;
 let microphoneState = "micIdle", microphonePercent = 0;
 let voiceState = "voiceStandby", audioSignature = "", audioRevision = 0;
+let playingVoice = "";
 let speaking = null, spokenLine = null, lastLine = null, voiceSerial = 0;
 let deckProgress = "", deckError = "", imageUrls = [];
 
@@ -30,7 +31,7 @@ const microphone = new Microphone(event => {
 const session = new PracticeSession({
   script: [], report: refresh, play: playLine, stop: interruptVoice,
   prepare: (line, language) => {
-    if (settings.audio && settings.preloadVoice) prepareLine(line, language);
+    if (settings.audio && settings.preloadVoice) prepareLine(line, language, settings.voiceSource === "auto");
   },
   finish: () => writeLocal("lastPractice", { date: Date.now(), deck: deck.title, room: settings.room,
     time: settings.minutes * 60 - session.remaining, turns: session.turns, feedback: session.feedback }).catch(() => {})
@@ -57,6 +58,7 @@ function applyCopy() {
 const clock = seconds => Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
 const hasAI = () => Boolean(sharedAI || localKey);
 const wantsAI = () => settings.mode !== "offline" && hasAI();
+const wantsCloudVoice = () => cloudSpeech && settings.voiceSource === "auto";
 
 function paintViewControls() {
   for (const button of app.querySelectorAll("[data-view]")) {
@@ -73,12 +75,13 @@ function paintReadiness() {
   const online = wantsAI();
   const awaiting = settings.mode !== "offline" && !online && checkingAI;
   const mode = labels[online ? "aiReady" : awaiting ? "availableCheck" : "offline"];
-  const voice = labels[settings.audio ? voiceState : "voiceOff"];
+  const voiceStatus = settings.audio ? playingVoice || voiceState : "voiceOff";
+  const voice = labels[voiceStatus];
   if ($("mode-text").textContent !== mode) $("mode-text").textContent = mode;
   if ($("voice-state").textContent !== voice) $("voice-state").textContent = voice;
   $("ai-badge").dataset.state = online ? "ready" : awaiting ? "loading" : "idle";
-  $("voice-badge").dataset.state = settings.audio && voiceState === "voiceReady" ? "ready" :
-    settings.audio && voiceState === "voiceWarm" ? "loading" : "idle";
+  $("voice-badge").dataset.state = ["voiceCloud", "voiceLocal", "voiceRecorded"].includes(voiceStatus) ? "ready" :
+    voiceStatus === "voiceWarm" ? "loading" : "idle";
   $("service-state").textContent = labels[localKey ? "personalSource" : sharedAI ? "managedSource" :
     checkingAI ? "availableCheck" : "unavailableSource"];
 }
@@ -99,27 +102,25 @@ async function preloadMicrophone() {
 
 function preloadAudio() {
   const useAI = wantsAI();
-  const signature = [settings.language, useAI, settings.audio, settings.preloadVoice, cloudSpeech].join(":");
+  const useCloud = wantsCloudVoice();
+  const signature = [settings.language, useAI, settings.audio, settings.preloadVoice, useCloud].join(":");
   if (signature === audioSignature) return;
   audioSignature = signature;
   const revision = ++audioRevision;
-  if (!settings.preloadVoice) {
-    voiceState = "voiceStandby";
-    paintReadiness();
-    return;
-  }
   const language = settings.language;
-  voiceState = useAI ? "voiceWarm" : "voiceRecorded";
+  voiceState = !useAI ? "voiceRecorded" : useCloud ? "voiceCloud" :
+    settings.preloadVoice && settings.audio ? "voiceWarm" : "voiceStandby";
   paintReadiness();
+  if (!settings.preloadVoice) return;
   setTimeout(async () => {
     if (revision !== audioRevision) return;
     preloadMicrophone();
     if (!useAI || !settings.audio) return;
     try {
-      if (!cloudSpeech) await prepareVoice(language, roster[0]?.profile);
-      if (revision === audioRevision) voiceState = "voiceReady";
+      await prepareVoice(language, roster[0]?.profile);
+      if (!useCloud && revision === audioRevision) voiceState = "voiceLocal";
     } catch {
-      if (revision === audioRevision) voiceState = "voiceStandby";
+      if (!useCloud && revision === audioRevision) voiceState = "voiceStandby";
     }
     if (revision === audioRevision) paintReadiness();
   }, 170);
@@ -331,24 +332,27 @@ function interruptVoice() {
   stopVoice();
   speaking = null;
   spokenLine = null;
+  playingVoice = "";
 }
 
 async function playLine(line) {
   lastLine = line;
   if (!settings.audio || !line?.text) { refresh(); return; }
-  if (line.speech) document.title = "NARA | Studio Presentasi | elevenlabs.io";
   interruptVoice();
   const id = voiceSerial;
   spokenLine = line;
   refresh();
-  const heard = await speak(line, settings.language, viewer?.panFor(line.seat), {
+  const heard = await speak(line, line.language || session.language, viewer?.panFor(line.seat), {
+    allowCloud: settings.voiceSource === "auto",
     progress: () => {
       if (id !== voiceSerial) return;
       sessionMessage = t().voiceLoading;
       paintMessages();
     },
-    onStart: () => {
+    onStart: (source) => {
       if (id !== voiceSerial) return;
+      if (source === "cloud") document.title = "NARA | Studio Presentasi | elevenlabs.io";
+      playingVoice = source === "cloud" ? "voiceCloud" : source === "recorded" ? "voiceRecorded" : "voiceLocal";
       speaking = line.seat ?? null;
       sessionMessage = "";
       refresh();
@@ -357,6 +361,7 @@ async function playLine(line) {
   if (id !== voiceSerial) return;
   speaking = null;
   spokenLine = null;
+  playingVoice = "";
   sessionMessage = heard ? "" : t().voiceError;
   refresh();
 }
@@ -418,7 +423,7 @@ async function primary() {
     if (settings.mode === "live" && !hasAI() && !checkingAI) session.notice = "key";
     if (settings.audio && settings.preloadVoice) {
       prepareRecordings(session.picks, session.language);
-      if (session.canAskAI && !cloudSpeech) prepareVoice(session.language, session.picks[0]?.profile).catch(() => {});
+      if (session.canAskAI) prepareVoice(session.language, session.picks[0]?.profile).catch(() => {});
     }
   } else if (session.phase === "presenting") {
     session.addNotes($("draft").value);
@@ -458,7 +463,7 @@ async function action(key) {
 }
 
 function bindSettings() {
-  for (const id of ["minutes", "language", "topic", "summary", "mode", "quality", "audio", "preloadVoice", "ocr"]) {
+  for (const id of ["minutes", "language", "topic", "summary", "mode", "quality", "audio", "voiceSource", "preloadVoice", "ocr"]) {
     const field = $(id);
     if (field.type === "checkbox") field.checked = Boolean(settings[id]);
     else field.value = settings[id] ?? "";
@@ -466,10 +471,10 @@ function bindSettings() {
       settings[id] = field.type === "checkbox" ? field.checked : id === "minutes" ? Number(field.value) : field.value;
       saveSettings(settings);
       if (id === "quality") viewer?.setQuality(settings.quality);
-      if (id === "audio" && !settings.audio) interruptVoice();
+      if ((id === "audio" && !settings.audio) || id === "voiceSource") interruptVoice();
       if (id === "language") { keyResult = ""; applyCopy(); pageTiles(); }
       else refresh();
-      if (["language", "mode", "audio", "preloadVoice"].includes(id)) preloadAudio();
+      if (["language", "mode", "audio", "voiceSource", "preloadVoice"].includes(id)) preloadAudio();
     });
   }
   $("save-key").onclick = async () => {

@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { readRequestJson } from "../src/api.js";
+import { readElevenLabsKey } from "./managed.mjs";
 
 const lifetime = 30 * 60 * 1000;
 const voiceId = /^[a-zA-Z0-9_-]{1,100}$/;
@@ -8,6 +9,12 @@ export function voiceConfig(env = process.env) {
   const key = env.ELEVENLABS_API_KEY?.trim();
   const voices = (env.ELEVENLABS_VOICE_IDS || "").split(",").map(id => id.trim()).filter(Boolean);
   return key && voices.length && voices.every(id => voiceId.test(id)) ? { key, voices } : null;
+}
+
+export async function readVoiceConfig() {
+  const ids = process.env.ELEVENLABS_VOICE_IDS;
+  if (!ids) return null;
+  return voiceConfig({ ELEVENLABS_API_KEY: await readElevenLabsKey(), ELEVENLABS_VOICE_IDS: ids });
 }
 
 function signature(key, text, language, voice, expires) {
@@ -44,7 +51,10 @@ export async function streamSpeech(request, config, reserve, upstream = fetch) {
     const response = await upstream(url, {
       method: "POST",
       headers: { "xi-api-key": config.key, "Content-Type": "application/json" },
-      body: JSON.stringify({ model_id: "eleven_flash_v2_5", language_code: language, text }),
+      body: JSON.stringify({
+        model_id: "eleven_flash_v2_5", language_code: language, text,
+        voice_settings: { stability: .48, similarity_boost: .74, speed: .98, use_speaker_boost: false }
+      }),
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(30000)])
     });
     if (!response.ok || !response.body) {

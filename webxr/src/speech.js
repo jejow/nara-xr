@@ -1,8 +1,7 @@
 import { playElevenSpeech } from "./eleven-speech.js";
 
 let context;
-let remoteSpeech;
-let current;
+let cancelPlayback;
 let generation = 0;
 let ttsWorker;
 let ttsBoot;
@@ -12,6 +11,7 @@ const voiceRequests = new Map();
 const recordedAudio = new Map();
 const synthesizedAudio = new Map();
 const audioCache = new Map();
+const failedCloudLines = new WeakSet();
 
 function refreshVoices() {
   webVoiceList = globalThis.speechSynthesis?.getVoices() || [];
@@ -22,20 +22,16 @@ globalThis.speechSynthesis?.addEventListener("voiceschanged", refreshVoices);
 export function audioUnlock() {
   const WebAudio = globalThis.AudioContext || globalThis.webkitAudioContext;
   if (!WebAudio) return null;
-  context ??= new WebAudio();
-  if (context.state === "suspended") context.resume().catch(() => {});
+  if (!context || context.state === "closed") context = new WebAudio();
+  if (context.state !== "running") context.resume().catch(() => {});
   return context;
 }
 
 export function stopVoice() {
   generation++;
-  remoteSpeech?.abort();
-  remoteSpeech = null;
-  if (current) {
-    try { current.stop(); } catch {}
-  }
-  current = null;
-  globalThis.speechSynthesis?.cancel();
+  const cancel = cancelPlayback;
+  cancelPlayback = null;
+  cancel?.();
 }
 
 function voiceOutput(audio, pan) {
@@ -46,12 +42,20 @@ function voiceOutput(audio, pan) {
     stereo.pan.value = Math.max(-.85, Math.min(.85, pan || 0));
     gain.connect(stereo).connect(audio.destination);
   } else gain.connect(audio.destination);
-  return gain;
+  return {
+    input: gain,
+    disconnect() {
+      gain.disconnect();
+      stereo?.disconnect();
+    }
+  };
 }
 
-async function sound(key, bufferProvider, pan, turn, onStart) {
+const voiceRate = profile => Math.max(.9, Math.min(1.08, profile?.voiceRate || 1));
+
+async function sound(key, bufferProvider, pan, turn, onStart, rate = 1) {
   const audio = audioUnlock();
-  if (!audio) return false;
+  if (!audio || turn !== generation) return false;
   let decoded = key && audioCache.get(key);
   if (!decoded) {
     decoded = await audio.decodeAudioData(await bufferProvider());
@@ -61,35 +65,67 @@ async function sound(key, bufferProvider, pan, turn, onStart) {
     }
   }
   if (turn !== generation || audio.state === "closed") return false;
-  const source = audio.createBufferSource();
-  source.buffer = decoded;
-  source.connect(voiceOutput(audio, pan));
-  current = source;
-  const play = new Promise(resolve => {
-    let timer;
-    const end = (value) => { clearTimeout(timer); resolve(value); };
-    source.onended = () => end(true);
-    timer = setTimeout(() => end(false), (decoded.duration + 2) * 1000);
+  return new Promise(resolve => {
+    const source = audio.createBufferSource();
+    const output = voiceOutput(audio, pan);
+    source.buffer = decoded;
+    source.playbackRate.value = rate;
+    source.connect(output.input);
+    const finish = (completed) => {
+      clearTimeout(timer);
+      if (cancelPlayback === cancel) cancelPlayback = null;
+      source.onended = null;
+      if (!completed) {
+        try { source.stop(); } catch {}
+      }
+      source.disconnect();
+      output.disconnect();
+      resolve(completed);
+    };
+    const cancel = () => finish(false);
+    const timer = setTimeout(cancel, (decoded.duration / rate + 2) * 1000);
+    cancelPlayback = cancel;
+    source.onended = () => finish(true);
+    try {
+      source.start();
+      onStart?.();
+    } catch {
+      cancel();
+    }
   });
-  source.start();
-  onStart?.();
-  return play;
 }
 
 function browserVoice(text, lang, profile, turn, onStart) {
   const synthesis = globalThis.speechSynthesis;
   const local = webVoiceList.filter(voice => voice.localService && voice.lang.toLowerCase().startsWith(lang));
-  if (!synthesis || !local.length || turn !== generation) return Promise.resolve(false);
+  if (!synthesis || !globalThis.SpeechSynthesisUtterance || !local.length || turn !== generation) return Promise.resolve(false);
   return new Promise(resolve => {
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.voice = local[(profile?.portrait || 0) % local.length];
     utterance.lang = lang === "id" ? "id-ID" : "en-US";
-    utterance.rate = Math.max(.83, Math.min(1.13, profile?.voiceRate || .98));
-    const max = setTimeout(() => { synthesis.cancel(); resolve(false); }, 32000);
-    utterance.onstart = () => { if (turn === generation) onStart?.(); };
-    utterance.onend = () => { clearTimeout(max); resolve(true); };
-    utterance.onerror = () => { clearTimeout(max); resolve(false); };
-    synthesis.speak(utterance);
+    utterance.rate = voiceRate(profile);
+    let timer;
+    const finish = (completed) => {
+      clearTimeout(timer);
+      if (cancelPlayback === cancel) cancelPlayback = null;
+      utterance.onstart = utterance.onend = utterance.onerror = null;
+      resolve(completed);
+    };
+    const cancel = () => {
+      finish(false);
+      synthesis.cancel();
+    };
+    // Some headset browsers accept speak() without ever starting an utterance.
+    timer = setTimeout(cancel, 1800);
+    cancelPlayback = cancel;
+    utterance.onstart = () => {
+      clearTimeout(timer);
+      timer = setTimeout(cancel, 42000);
+      onStart?.();
+    };
+    utterance.onend = () => finish(true);
+    utterance.onerror = () => finish(false);
+    try { synthesis.speak(utterance); } catch { cancel(); }
   });
 }
 
@@ -190,36 +226,50 @@ function voiceAudio(line, language, progress) {
   return synthesizedAudio.get(key);
 }
 
-export function prepareLine(line, language) {
-  if (!line.speech && line.text && !hasBrowserVoice(language)) voiceAudio(line, language).catch(() => {});
+export function prepareLine(line, language, allowCloud = true) {
+  if ((!allowCloud || !line.speech) && line.text && !hasBrowserVoice(language)) voiceAudio(line, language).catch(() => {});
 }
 
-export async function speak(line, language, pan, { progress, onStart } = {}) {
+export async function speak(line, language, pan, { allowCloud = true, progress, onStart } = {}) {
   stopVoice();
   const turn = generation;
-  if (line.speech) {
+  if (allowCloud && line.speech && typeof line.speech === "object" && !failedCloudLines.has(line.speech)) {
     const audio = audioUnlock();
     if (audio) {
-      const controller = remoteSpeech = new AbortController();
+      const controller = new AbortController();
+      const cancel = () => controller.abort();
+      cancelPlayback = cancel;
+      const output = voiceOutput(audio, pan);
+      let started = false;
       try {
-        if (await playElevenSpeech(line, language, audio, voiceOutput(audio, pan), controller, onStart)) return true;
+        const heard = await playElevenSpeech(line, language, audio, output.input, controller, () => {
+          started = true;
+          onStart?.("cloud");
+        });
+        if (heard) return true;
       } catch {} finally {
-        if (remoteSpeech === controller) remoteSpeech = null;
+        if (cancelPlayback === cancel) cancelPlayback = null;
+        output.disconnect();
       }
       if (turn !== generation) return false;
+      failedCloudLines.add(line.speech);
+      // Replaying a cut-off cloud line uses local speech without repeating it mid-sentence.
+      if (started) return false;
     }
   }
   if (line.voice && line.profile) {
     const path = clipPath(line.profile, line.voice, language);
     try {
-      if (await sound(path, async () => (await recording(path)).slice(0), pan, turn, onStart)) return true;
+      if (await sound(path, async () => (await recording(path)).slice(0), pan, turn, () => onStart?.("recorded"))) return true;
     } catch {}
   }
-  if (turn === generation && await browserVoice(line.text, language, line.profile, turn, onStart)) return true;
+  const startLocal = () => onStart?.("local");
+  if (await browserVoice(line.text, language, line.profile, turn, startLocal)) return true;
   if (turn !== generation) return false;
   try {
+    progress?.();
     const voice = await voiceAudio(line, language, progress);
-    return await sound(null, () => voice.arrayBuffer(), pan, turn, onStart);
+    return await sound(null, () => voice.arrayBuffer(), pan, turn, startLocal, voiceRate(line.profile));
   } catch {
     return false;
   }

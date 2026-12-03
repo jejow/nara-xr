@@ -23,7 +23,7 @@ Pilih berkas materi sebelum masuk VR. Panel di headset menyediakan mikrofon, pap
 
 - Unggah PPTX, PPT, PDF, atau gambar maksimal 35 MB, sampai 60 slide. PDF mempertahankan desain. Pratinjau PPTX mendukung teks, gambar, bentuk dasar, dan tabel. PPT lama mengambil isi teks per slide. Aktifkan OCR di pengaturan sebelum mengimpor gambar jika diperlukan.
 - Mode otomatis memakai `gpt-6.1-sol` lewat AISUBS ketika server siap. Mode offline memakai rekaman dan naskah dari build. Opsi kunci pribadi menyimpannya hanya di browser pemilik. Mode AI mengirim konteks teks ke AISUBS melalui server aplikasi.
-- Browser mentranskrip rekaman mikrofon di perangkat. Tinjau atau edit hasilnya sebelum dikirim. Dialog AI di Netlify dapat memakai ElevenLabs. Suara di perangkat dan Piper tersedia sebagai cadangan. Pengunduhan awal model lokal memerlukan internet.
+- Browser mentranskrip rekaman mikrofon di perangkat. Tinjau atau edit hasilnya sebelum dikirim. Di pengaturan **Sumber suara NPC**, pilih **Otomatis** untuk mencoba ElevenLabs atau **Suara lokal** untuk memakai suara perangkat atau Piper dengan pertanyaan AI yang sama. Pengunduhan awal model lokal memerlukan internet.
 - Materi, ruang, bahasa, durasi, topik, pilihan kamera, dan pilihan suara tersimpan di browser yang sama.
 
 ## Aset
@@ -43,12 +43,11 @@ Saat deploy Worker, binding `ASSETS` menunjuk ke `dist/client`. Handler dan aset
 
 Jalankan dari folder `webxr`. Netlify menyajikan `dist/client` dan menjalankan tanya jawab AISUBS di `/api/turn`.
 
-Untuk membacakan dialog AI dengan ElevenLabs Flash v2.5, atur dua environment variable di Netlify untuk Production dan Functions, lalu deploy ulang.
+Netlify Functions membaca kunci GPT dan ElevenLabs dari store privat Netlify Blobs bernama **nara-runtime** dengan nama **aisubs-key** dan **elevenlabs-key**. Keduanya juga menerima konfigurasi server melalui environment variable **NARA_AISUBS_API_KEY** dan **ELEVENLABS_API_KEY**.
 
-- **ELEVENLABS_API_KEY** menyimpan secret ElevenLabs dengan akses Text to Speech.
-- **ELEVENLABS_VOICE_IDS** memuat satu atau beberapa Voice ID dari My Voices yang dapat digunakan lewat API akun tersebut, dipisahkan koma. NARA memilih suara berdasarkan profil NPC.
+Atur **ELEVENLABS_VOICE_IDS** di konfigurasi Netlify Production dan deploy ulang setelah mengubahnya. Pisahkan Voice ID yang dapat dipakai akun lewat API dengan koma. Untuk sepasang suara, tempatkan suara perempuan lalu laki-laki mengikuti urutan profil NPC.
 
-Saat audio aktif, server mengirim teks dialog NPC ke ElevenLabs dengan pilihan suara dan bahasa. Browser memutar streaming PCM 24 kHz dari posisi penanya dan memakai suara lokal jika layanan gagal. Mode offline memakai rekaman proyek. Pemutaran ulang dialog yang selesai memakai salinan audio dalam memori sesi. Fungsi suara memakai batas bersama 120 permintaan per hari WIB. Saat dialog ElevenLabs diputar, judul halaman mencantumkan elevenlabs.io untuk atribusi.
+Saat audio aktif, server mengirim teks dialog NPC ke ElevenLabs dengan pilihan suara dan bahasa. Browser memutar streaming PCM 24 kHz dari posisi penanya dan memakai suara lokal saat layanan gagal sebelum mulai bicara. Saat pemuatan otomatis aktif, suara lokal disiapkan di latar belakang. Putar ulang untuk memakai suara lokal jika streaming terputus di tengah dialog. Mode offline memakai rekaman proyek. Pemutaran ulang dialog ElevenLabs yang selesai memakai salinan audio dalam memori sesi. Fungsi suara memakai batas bersama 120 permintaan per hari WIB. Saat dialog ElevenLabs diputar, judul halaman mencantumkan elevenlabs.io untuk atribusi.
 
 ```powershell
 npm run build:netlify
