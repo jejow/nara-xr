@@ -97,8 +97,8 @@ export class PracticeSession {
     const style = this.context?.speechStyle === "formal" ? "formal" : "casual";
     const formalText = style === "formal" ? formalScript[key]?.[language] : undefined;
     const gender = profile?.gender;
-    const voxClip = language === "id" && formalScript[key] && ["female", "male"].includes(gender)
-      ? "/media/voxcpm2/" + style + "-" + gender + "-" + key + ".mp3" : undefined;
+    const voxClip = ["id", "en"].includes(language) && formalScript[key] && ["female", "male"].includes(gender)
+      ? "/media/voxcpm2/" + (language === "en" ? "en-" : "") + style + "-" + gender + "-" + key + ".mp3" : undefined;
     const text = (formalText || entry?.[language] || "").replace("{name}", profile?.label || "");
     return { text, profile, language, voxClip, voice: formalText ? undefined : key };
   }

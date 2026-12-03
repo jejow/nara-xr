@@ -26,24 +26,36 @@ export function voxConfig(env = process.env) {
 const voiceTextures = ["warm", "clear", "light", "soft but articulate", "resonant"];
 const voicePitches = ["middle pitch", "slightly higher pitch", "slightly lower pitch"];
 const deliveries = {
-  formal: "polite, measured delivery during an academic presentation, precise phrasing and clear emphasis",
-  casual: "relaxed and respectful student conversation in a classroom, natural inflection and short conversational pauses"
+  formal: {
+    question: "Composed and curious in an academic presentation. Use a measured pace, crisp articulation, and a restrained questioning inflection.",
+    followup: "Thoughtful and focused. Pause briefly after the opening phrase, then give precise, measured emphasis to the main point.",
+    feedback: "Warm, sincere, and composed. Maintain an even pace. Give the suggestion a gentle emphasis, like constructive feedback in class."
+  },
+  casual: {
+    question: "Friendly and genuinely curious among classmates. Use an easy conversational pace, a short natural pause, and a lively but gentle questioning lift.",
+    followup: "Interested and briefly reflective. Allow a short pause after the opening phrase, then give the key words a slightly brighter inflection.",
+    feedback: "Encouraging and relaxed, with a slight smile in the voice. Slow down a little for the suggestion and end gently."
+  }
 };
 
-export function voxSpeechRequest(config, text, language, profile, style) {
-  const voice = config.voices.get(profile.id);
+export function voxDirection(language, profile, style, kind, hasReference) {
   const slot = Math.floor(profile.portrait / 2);
   const texture = voiceTextures[slot % voiceTextures.length];
   const pitch = voicePitches[Math.floor(slot / voiceTextures.length) % voicePitches.length];
-  const speaker = voice ? "" : "Young adult " + (profile.gender === "female" ? "woman" : "man") + ", " + texture + ", " + pitch + ". ";
-  const pronunciation = language === "id" ? "Speak natural Indonesian. " : "Speak clear English. ";
-  const direction = speaker + pronunciation + deliveries[style] + ". Dry, close recording.";
+  const identity = hasReference ? "" : "Young adult " + (profile.gender === "female" ? "woman" : "man") + ", " + texture + ", " + pitch + ". ";
+  const pronunciation = language === "id" ? "Speak natural Indonesian. " : "Speak natural, clearly articulated English. ";
+  return identity + pronunciation + deliveries[style][kind] + " Dry, close recording.";
+}
+
+export function voxSpeechRequest(config, text, language, profile, style, kind = "question") {
+  const voice = config.voices.get(profile.id);
+  const direction = voxDirection(language, profile, style, kind, Boolean(voice));
   return {
     url: config.url,
     headers: { Authorization: "Bearer " + config.key },
     payload: {
       model: config.model, voice: voice || "default",
-      // VoxCPM2 takes voice design and style guidance in a prefix to input.
+      // VoxCPM2 uses the parenthesized input prefix for voice and delivery control.
       input: "(" + direction + ")" + text, stream: true, stream_format: "audio", response_format: "pcm"
     }
   };

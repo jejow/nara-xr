@@ -104,7 +104,7 @@ function preloadAudio() {
   const autoVoice = settings.voiceSource === "auto";
   const language = settings.language;
   const remoteVoice = useAI && autoVoice && (configuredVox ? "voiceVox" : cloudSpeechLanguages.includes(language) && "voiceCloud");
-  const scriptedVoice = !useAI && (autoVoice && language === "id" ? "voiceVox" : settings.speechStyle === "casual" && "voiceRecorded");
+  const scriptedVoice = !useAI && (autoVoice && ["id", "en"].includes(language) ? "voiceVox" : settings.speechStyle === "casual" && "voiceRecorded");
   const available = remoteVoice || scriptedVoice;
   const signature = [language, useAI, settings.audio, settings.preloadVoice, available, ready].join(":");
   if (signature === audioSignature) return;

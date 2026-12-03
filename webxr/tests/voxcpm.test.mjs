@@ -5,7 +5,7 @@ import { buildTurn, handleTurn, turnAvailability } from "../src/api.js";
 import { PracticeSession } from "../src/session.js";
 import { playStreamSpeech } from "../src/stream-speech.js";
 import { streamSpeech, authorizeSpeech } from "../netlify/speech.mjs";
-import { voxConfig } from "../netlify/voxcpm.mjs";
+import { voxConfig, voxDirection } from "../netlify/voxcpm.mjs";
 
 const language = "id";
 const text = "Indikator apa yang akan kelompok Anda gunakan?";
@@ -32,26 +32,41 @@ test("uses the selected register for every generated turn and validates invalid 
   }
 });
 
-test("selects the matching VoxCPM2 recording for both built-in Indonesian styles", async () => {
+test("selects a VoxCPM2 recording for each language, speaking style, and line", async () => {
   const script = JSON.parse(await readFile(new URL("../public/media/OfflineScript.json", import.meta.url), "utf8")).lines;
   const session = new PracticeSession({ script });
-  for (const speechStyle of ["formal", "casual"]) {
-    session.start(0, [], { language, speechStyle, minutes: 3 }, { pages: [{ text: "Materi" }] });
-    assert.equal(session.snapshot("question", { profile: speaker }).speechStyle, speechStyle);
-    for (const gender of ["female", "male"]) {
-      for (const key of ["question_1", "question_2", "feedback"]) {
-        const line = session.local(key, { ...speaker, gender });
-        const bytes = await readFile(new URL("../public" + line.voxClip, import.meta.url));
-        assert.ok(bytes.length > 8000);
-        assert.equal(line.voice, speechStyle === "formal" ? undefined : key);
+  for (const language of ["id", "en"]) {
+    for (const speechStyle of ["formal", "casual"]) {
+      session.start(0, [], { language, speechStyle, minutes: 3 }, { pages: [{ text: "Materi" }] });
+      assert.equal(session.snapshot("question", { profile: speaker }).speechStyle, speechStyle);
+      for (const gender of ["female", "male"]) {
+        for (const key of ["question_1", "question_2", "feedback"]) {
+          const line = session.local(key, { ...speaker, gender });
+          assert.equal(line.language, language);
+          assert.equal(line.voxClip.includes("/en-"), language === "en");
+          const bytes = await readFile(new URL("../public" + line.voxClip, import.meta.url));
+          assert.ok(bytes.length > 8000);
+          assert.equal(line.voice, speechStyle === "formal" ? undefined : key);
+        }
       }
     }
+    const casual = session.local("question_1", speaker);
+    session.context.speechStyle = "formal";
+    assert.notEqual(session.local("question_1", speaker).text, casual.text);
   }
-  const casual = session.local("question_1", speaker);
-  session.context.speechStyle = "formal";
-  assert.notEqual(session.local("question_1", speaker).text, casual.text);
-  session.context.language = "en";
-  assert.equal(session.local("feedback", speaker).voxClip, undefined);
+  assert.equal(session.local("connection", speaker).voxClip, undefined);
+});
+
+test("changes delivery by dialogue role while using the named voice as the reference", () => {
+  const directions = ["question", "followup", "feedback"].map(kind => voxDirection("en", speaker, "casual", kind, true));
+  for (const direction of directions) {
+    assert.match(direction, /Speak natural, clearly articulated English/);
+    assert.doesNotMatch(direction, /Young adult.*pitch/);
+  }
+  assert.match(directions[0], /curious.*questioning/);
+  assert.match(directions[1], /reflective.*pause/);
+  assert.match(directions[2], /Encouraging.*Slow down/);
+  assert.match(voxDirection("id", speaker, "formal", "feedback", false), /Young adult woman.*pitch.*Indonesian.*composed/);
 });
 
 test("requires a configured HTTPS inference server and a key", async () => {
@@ -63,8 +78,8 @@ test("requires a configured HTTPS inference server and a key", async () => {
   assert.equal((await turnAvailability(undefined, [], true).json()).voxCpm, true);
 });
 
-test("signs the VoxCPM2 speaker and style and streams 48 kHz PCM", async () => {
-  const turn = await handleTurn(post("/api/turn", { kind: "question", language, speaker: speaker.id, speechStyle: "formal" }),
+test("signs the VoxCPM2 speaker, style, and dialogue role and streams 48 kHz PCM", async () => {
+  const turn = await handleTurn(post("/api/turn", { kind: "followup", language, speaker: speaker.id, speechStyle: "formal" }),
     () => Response.json({ choices: [{ message: { content: JSON.stringify({ text }) } }] }), {
       managedKey: "sk-" + "t".repeat(15),
       speechGrant: (...args) => authorizeSpeech(services, ...args)
@@ -73,8 +88,9 @@ test("signs the VoxCPM2 speaker and style and streams 48 kHz PCM", async () => {
   assert.equal(body.text, text);
   assert.equal(body.speech.provider, "vox");
   assert.equal(body.speech.style, "formal");
+  assert.equal(body.speech.kind, "followup");
   assert.ok(!JSON.stringify(body).includes(vox.key));
-  for (const update of [{ provider: "eleven" }, { style: "casual" }, { voice: "Male_Adult_01" }]) {
+  for (const update of [{ provider: "eleven" }, { style: "casual" }, { voice: "Male_Adult_01" }, { kind: "feedback" }, { kind: undefined }]) {
     const tampered = { ...body, speech: { ...body.speech, ...update } };
     assert.equal((await streamSpeech(post("/api/speech", tampered), services, () => assert.fail("quota spent"))).status, 403);
   }
@@ -84,7 +100,7 @@ test("signs the VoxCPM2 speaker and style and streams 48 kHz PCM", async () => {
     assert.equal(options.headers.Authorization, "Bearer " + vox.key);
     assert.equal(payload.voice, "nadia");
     assert.equal(payload.model, "openbmb/VoxCPM2");
-    assert.match(payload.input, /^\(Speak natural Indonesian.*academic presentation/);
+    assert.match(payload.input, /^\(Speak natural Indonesian.*Thoughtful and focused/);
     assert.ok(payload.input.endsWith(")" + text));
     assert.equal(payload.response_format, "pcm");
     assert.equal(payload.stream_format, "audio");
