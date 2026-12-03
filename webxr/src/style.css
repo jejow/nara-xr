@@ -172,15 +172,10 @@ dialog::backdrop{background:#100f1ac9;backdrop-filter:blur(3px)}
 .settings-status{color:#c2efdb;background:#253b35;padding:4px 7px;border-radius:5px;font-size:11px;line-height:1.25;text-align:right}
 .mic-readiness{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .mic-readiness p{margin:0;font-size:11px}
-.setting-group .credential{margin-top:2px;padding:9px 0 0;font-size:12px;color:#dbd9ec}
-.credential summary{cursor:pointer;width:fit-content}
-.credential .field{margin-top:9px}
 .dialog-body p{font-size:13px;line-height:1.5}
 .check{display:flex;gap:9px;align-items:center;font-size:13px}
 .check input{accent-color:var(--accent)}
-.credential{padding-top:2px;border-top:1px solid var(--border)}
 .inline{display:flex;gap:8px;margin-top:8px}
-#key-state{margin-top:6px}
 #prepare-mic{justify-self:start}
 
 @media(max-width:960px){

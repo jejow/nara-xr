@@ -1,6 +1,6 @@
 const storageKey = "nara.webxr.settings.v1";
-const defaults = { room: "university", language: "id", minutes: 3, mode: "auto", audio: true, voiceSource: "auto",
-  speechStyle: "casual", preloadVoice: true, view: "presenter", topic: "", summary: "", quality: "balanced" };
+const defaults = { room: "university", language: "id", minutes: 3, audio: true, syncDialogue: true,
+  speechStyle: "casual", preloadMic: true, view: "presenter", topic: "", summary: "", quality: "balanced" };
 let opened;
 
 export function loadSettings() {
@@ -8,11 +8,11 @@ export function loadSettings() {
     const parsed = JSON.parse(localStorage.getItem(storageKey)) || {};
     const settings = { ...defaults, ...parsed };
     if (!["university", "if110", "oxford"].includes(settings.room)) settings.room = defaults.room;
-    // The earlier Netlify build saved its offline default with any settings change.
-    if (settings.mode === "offline" && !Object.hasOwn(parsed, "preloadVoice")) settings.mode = defaults.mode;
+    if (typeof parsed.preloadVoice === "boolean" && !Object.hasOwn(parsed, "preloadMic")) settings.preloadMic = parsed.preloadVoice;
+    delete settings.mode;
+    delete settings.voiceSource;
+    delete settings.preloadVoice;
     if (!["presenter", "screen", "overview"].includes(settings.view)) settings.view = defaults.view;
-    if (!["auto", "offline", "live"].includes(settings.mode)) settings.mode = defaults.mode;
-    if (!["auto", "local"].includes(settings.voiceSource)) settings.voiceSource = defaults.voiceSource;
     if (!["formal", "casual"].includes(settings.speechStyle)) settings.speechStyle = defaults.speechStyle;
     return settings;
   } catch {
@@ -47,18 +47,3 @@ async function transaction(mode, run) {
 export const readLocal = (id) => transaction("readonly", (store) => store.get(id));
 export const writeLocal = (id, value) => transaction("readwrite", (store) => store.put(value, id));
 export const removeLocal = (id) => transaction("readwrite", (store) => store.delete(id));
-
-export async function storeCredential(secret) {
-  if (!/^sk-[a-zA-Z0-9_-]{12,200}$/.test(secret)) throw new Error("key");
-  const aes = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const sealed = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, aes, new TextEncoder().encode(secret));
-  await writeLocal("credential", { aes, sealed, iv });
-}
-
-export async function readCredential() {
-  const record = await readLocal("credential");
-  if (!record) return "";
-  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: record.iv }, record.aes, record.sealed);
-  return new TextDecoder().decode(plain);
-}

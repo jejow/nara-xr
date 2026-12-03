@@ -1,27 +1,40 @@
 import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { defineConfig } from "vite";
 import { handleTurn, turnAvailability } from "./src/api.js";
+import { authorizeSpeech, streamSpeech } from "./netlify/speech.mjs";
+import { voxConfig } from "./netlify/voxcpm.mjs";
 
 async function api(req, res, next) {
   const path = req.url?.split("?")[0];
+  if (!["/api/turn", "/api/availability", "/api/speech"].includes(path)) return next();
+  const managedKey = process.env.NARA_AISUBS_API_KEY?.trim();
+  const vox = voxConfig();
   if (path === "/api/availability" && req.method === "GET") {
-    const output = turnAvailability();
+    const output = turnAvailability(managedKey, Boolean(vox));
     res.writeHead(output.status, Object.fromEntries(output.headers));
     res.end(await output.text());
     return;
   }
-  if (path !== "/api/turn") return next();
+  if (path === "/api/availability") return next();
+  const controller = new AbortController();
+  res.once("close", () => controller.abort());
   const location = (req.socket.encrypted ? "https://" : "http://") + req.headers.host + req.url;
-  const options = { method: req.method, headers: req.headers, signal: AbortSignal.timeout(22000) };
+  const options = { method: req.method, headers: req.headers, signal: controller.signal };
   if (req.method !== "GET" && req.method !== "HEAD") {
     options.body = Readable.toWeb(req);
     options.duplex = "half";
   }
   try {
-    const output = await handleTurn(new Request(location, options));
+    const request = new Request(location, options);
+    const output = path === "/api/speech" ? await streamSpeech(request, vox, () => true) :
+      await handleTurn(request, fetch, { managedKey, speechGrant: (...args) => authorizeSpeech(vox, ...args) });
     res.writeHead(output.status, Object.fromEntries(output.headers));
-    res.end(Buffer.from(await output.arrayBuffer()));
+    if (output.body) await pipeline(Readable.fromWeb(output.body), res);
+    else res.end();
   } catch {
+    if (res.destroyed) return;
+    if (res.headersSent) return res.destroy();
     res.writeHead(502, { "Content-Type": "application/json" });
     res.end('{"error":"provider"}');
   }

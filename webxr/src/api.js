@@ -60,9 +60,8 @@ export async function readRequestJson(request, byteLimit) {
   }
 }
 
-export function turnAvailability(managedKey, elevenLabsLanguages = [], voxCpm = false) {
-  return json({ managed: isKey(managedKey), elevenLabs: elevenLabsLanguages.length > 0, elevenLabsLanguages,
-    ...(voxCpm && { voxCpm }) });
+export function turnAvailability(managedKey, voxCpm = false) {
+  return json({ managed: isKey(managedKey), voxCpm });
 }
 
 export async function handleTurn(request, fetchUpstream = fetch, { managedKey, reserveManaged, speechGrant } = {}) {
@@ -73,14 +72,12 @@ export async function handleTurn(request, fetchUpstream = fetch, { managedKey, r
   if (!request.headers.get("Content-Type")?.startsWith("application/json")) {
     return json({ error: "content-type" }, 415);
   }
-  const personalKey = request.headers.get("X-Nara-Key")?.trim();
-  const secret = personalKey || managedKey;
-  if (!isKey(secret)) return json({ error: "key" }, 401);
+  if (!isKey(managedKey)) return json({ error: "provider" }, 503);
   const { body, error } = await readRequestJson(request, 48000);
   if (error) return error;
   const configuration = buildTurn(body);
   if (!configuration) return json({ error: "turn" }, 400);
-  if (!personalKey && reserveManaged) {
+  if (reserveManaged) {
     try {
       if (!await reserveManaged()) return json({ error: "budget" }, 429);
     } catch {
@@ -91,12 +88,11 @@ export async function handleTurn(request, fetchUpstream = fetch, { managedKey, r
     const response = await fetchUpstream(endpoint, {
       method: "POST",
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(16000)]),
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + secret },
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + managedKey },
       body: JSON.stringify(configuration)
     });
     if (!response.ok) {
-      return json({ error: response.status === 401 || response.status === 403 ? "key" : response.status === 429 ? "rate" : "provider" },
-        response.status === 401 || response.status === 403 ? 401 : response.status === 429 ? 429 : 502);
+      return response.status === 429 ? json({ error: "rate" }, 429) : json({ error: "provider" }, 502);
     }
     const answer = (await response.json()).choices?.[0]?.message?.content?.trim();
     if (!answer) return json({ error: "empty" }, 502);

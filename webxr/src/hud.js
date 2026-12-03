@@ -127,11 +127,11 @@ export class HeadsetPanel {
     if (v.canType || v.micActive) this.button(490, 408, 238, 73, v.micLabel, "mic");
     else if (v.canReplay) this.button(490, 408, 238, 73, t.replay, "replay");
     if (v.canType) this.button(744, 408, 242, 73, t.type, "keyboard");
-    else if (v.canSkip) this.button(744, 408, 242, 73, t.skip, "skip");
+    else if (v.canSkip) this.button(744, 408, 242, 73, v.skipLabel, "skip");
     this.button(38, 500, 210, 72, t.exit, "exit");
     if (v.canPause) this.button(264, 500, 210, 72, v.pauseLabel, "pause");
     else if (v.canType && v.canReplay) this.button(264, 500, 210, 72, t.replay, "replay");
-    if (v.canSkip && v.canType) this.button(490, 500, 175, 72, t.skip, "skip");
+    if (v.canSkip && v.canType) this.button(490, 500, 175, 72, v.skipLabel, "skip");
     if (v.primary && !v.busy) this.button(682, 500, 304, 72, v.primary, "primary", true);
     this.texture.needsUpdate = true;
   }

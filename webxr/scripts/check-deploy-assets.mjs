@@ -1,10 +1,10 @@
 import { readFile, stat } from "node:fs/promises";
-import { castRecording, castReference } from "../src/voice-cast.js";
+import { castReference } from "../src/voice-cast.js";
 
 const media = new URL("../public/media/", import.meta.url);
 const rooms = ["university", "if110", "oxford"];
 const required = [
-  "AvatarCatalog.json", "OfflineScript.json", "SeatedMotion.bytes", "OverteMotion.bytes",
+  "AvatarCatalog.json", "SeatedMotion.bytes", "OverteMotion.bytes",
   ...rooms.flatMap(room => [`rooms/${room}.glb`, `rooms/${room}.json`]),
   "fonts/Inter-Regular.ttf", "fonts/Inter-Bold.ttf",
   "slides/slide_1.jpg", "slides/slide_2.jpg", "slides/slide_3.jpg"
@@ -17,15 +17,10 @@ try {
     throw new Error("Katalog harus menyediakan minimal 24 avatar dengan ID yang valid.");
   }
   required.push(...avatars.map(id => "avatars/" + id + ".glb"));
-  const lines = ["question_1", "question_2", "feedback", "formal_question_1", "formal_question_2", "formal_feedback"];
   for (const id of avatars) {
     const profile = { id };
     for (const language of ["id", "en"]) {
       required.push(castReference(profile, language).replace("/media/", ""));
-      for (const voice of lines) {
-        const { path } = castRecording({ profile, language, voice });
-        required.push(path.replace("/media/", ""));
-      }
     }
   }
   const missing = await Promise.all(required.map(async name => {

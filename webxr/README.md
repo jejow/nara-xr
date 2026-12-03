@@ -13,7 +13,7 @@ npm ci
 npm run dev
 ```
 
-`npm run build` membuat halaman dan aset di `dist/client` serta handler di `dist/server/index.js`. `npm run preview` menjalankan build di localhost, termasuk rute tanya jawab AISUBS.
+`npm run build` membuat halaman dan aset di `dist/client` serta handler di `dist/server/index.js`. `npm run preview` menjalankan Live AI dan VoxCPM2 di localhost jika variabel server di bagian Netlify tersedia di lingkungan proses.
 
 ## Headset
 
@@ -24,18 +24,18 @@ Pilih berkas materi sebelum masuk VR. Panel di headset menyediakan mikrofon, pap
 ## Materi dan suara
 
 - Unggah PPTX, PPT, PDF, atau gambar maksimal 35 MB, sampai 60 slide. PDF mempertahankan desain. Pratinjau PPTX mendukung teks, gambar, bentuk dasar, dan tabel. PPT lama mengambil isi teks per slide. Aktifkan OCR di pengaturan sebelum mengimpor gambar jika diperlukan.
-- Mode otomatis memakai `gpt-6.1-sol` lewat AISUBS ketika server siap. Mode offline memakai rekaman dan naskah dari build. Opsi kunci pribadi menyimpannya hanya di browser pemilik. Mode AI mengirim konteks teks ke AISUBS melalui server aplikasi.
+- Live AI memakai `gpt-6.1-sol` lewat AISUBS. Server aplikasi meneruskan konteks teks untuk menyusun pertanyaan, pertanyaan lanjutan, dan umpan balik.
 - Pilih **Formal** atau **Santai di kelas** lewat **Pengaturan → Gaya bicara NPC**. Di VR, tombol gaya tersedia di panel saat bersiap dan saat presentasi. Pilihan ini memengaruhi dialog berikutnya yang disusun NPC, termasuk pertanyaan lanjutan dan masukan.
-- Setiap NPC punya satu suara Indonesia dan satu suara Inggris. Suara mengikuti ID avatar saat posisi duduk diacak. **Formal** dan **Santai di kelas** memakai identitas suara yang sama dengan cara bicara berbeda. **Rekaman NPC** dan **Otomatis** memakai rekaman VoxCPM2 yang sama untuk pertanyaan dan masukan bawaan.
-- **Otomatis** memakai VoxCPM2 untuk dialog baru jika server inferensi tersedia. VoxCPM2 menerima referensi suara karakter pada bahasa yang dipilih serta arahan intonasi berdasarkan gaya dan jenis dialog. Dialog AI tetap tampil sebagai teks jika suara yang cocok belum tersedia. [Kontrol suara VoxCPM2](https://voxcpm.readthedocs.io/en/latest/models/voxcpm2.html#controllable-generation)
+- VoxCPM2 memakai satu referensi Indonesia dan satu referensi Inggris untuk setiap NPC. Referensi mengikuti ID avatar saat kursinya diacak. **Formal** dan **Santai di kelas** memakai identitas suara yang sama dengan cara bicara berbeda. [Kontrol suara VoxCPM2](https://voxcpm.readthedocs.io/en/latest/models/voxcpm2.html#controllable-generation)
+- **Tampilkan dialog saat suara siap** menahan teks sampai browser menerima potongan audio pertama. Pilih **Tampilkan teks dulu** selama suara dimuat untuk membaca dialog lebih cepat. Estimasi diperbarui dari waktu pemuatan yang teramati. Dialog AI tampil sebagai teks saat server VoxCPM2 belum tersambung.
 - Browser mentranskrip rekaman mikrofon di perangkat. Tinjau atau edit hasilnya sebelum dikirim. Arah suara NPC menyesuaikan posisi dan pandangan pemain. Jika NPC berada di luar pandangan, nama dan teksnya muncul di area pandang.
-- Materi, ruang, bahasa, durasi, topik, pilihan kamera, sumber suara, dan gaya bicara tersimpan di browser yang sama.
+- Materi, ruang, bahasa, durasi, topik, kamera, sinkronisasi suara, dan gaya bicara tersimpan di browser yang sama.
 
 ## Aset
 
 - **Kelas universitas** memakai meja dan kursi Blender tim, podium, proyektor, dan monitor presenter.
 - **IF 110** memakai empat baris kursi kayu, keramik, pintu oranye, gorden bermotif, dan layar PPT. Versi WebXR ini mengikuti foto IF 101 milik tim sebagai dasar adaptasi. [Model Blender](../assets/blender/NARA-IF-110.blend)
-- **Seminar Oxford** memakai dua busur kursi berlapis kain, lantai kayu, jendela tinggi, rak buku, dan area presentasi di sisi yang terbuka. NPC menghadap ke tengah, dengan lorong di antara kedua sisi baris. [Model Blender](../assets/blender/NARA-Oxford-Seminar.blend)
+- **Ruang Seminar** memakai dua busur kursi berlapis kain, lantai kayu, jendela tinggi, rak buku, dan area presentasi di sisi yang terbuka. NPC menghadap ke tengah, dengan lorong di antara kedua sisi baris. [Model Blender](../assets/blender/NARA-Oxford-Seminar.blend)
 
 Di setiap ruang, 24 anggota audiens diambil acak dari 30 profil Rocketbox. Gerakan memakai data duduk, bicara, dan angkat tangan dari NARA dengan penyesuaian kerangka di browser. [Daftar aset dan lisensi](../docs/ASSETS.md)
 
@@ -46,14 +46,14 @@ Aset WebXR untuk build publik tersedia di `public/media/`. Untuk mengganti aset 
 python scripts/export-static.py
 ```
 
-Untuk membangun ulang model IF 110 dan Seminar Oxford dari skrip, jalankan Blender dari folder `webxr`.
+Untuk membangun ulang model IF 110 dan Ruang Seminar dari skrip, jalankan Blender dari folder `webxr`.
 
 ```powershell
 & 'C:/Program Files/Blender Foundation/Blender 5.2/blender.exe' -b --python-exit-code 20 -P ../tools/nara_prepare_web_rooms.py -- all
 & 'C:/Program Files/Blender Foundation/Blender 5.2/blender.exe' -b --python-exit-code 20 -P scripts/export-blender.py -- if110 oxford
 ```
 
-Saat deploy Worker, binding `ASSETS` menunjuk ke `dist/client`. Handler dan aset perlu berada pada origin HTTPS yang sama untuk dipakai dari headset.
+Host `dist/client` dan rute Live AI serta VoxCPM2 di origin HTTPS yang sama untuk browser headset. Handler Worker di `dist/server/index.js` menyediakan rute Live AI dengan binding `ASSETS` dan `NARA_AISUBS_API_KEY`. Rute suara tersedia melalui Netlify Functions.
 
 ## Hosting di Netlify
 
@@ -70,7 +70,7 @@ Untuk menyintesis pertanyaan baru dengan VoxCPM2, jalankan server inferensi terp
 
 Server mengirim arahan ekspresi bersama teks dialog ke VoxCPM2. Browser memainkan streaming PCM 48 kHz dari posisi NPC. Jika streaming gagal, dialog tetap dapat dibaca dan pemutaran ulang mencoba suara avatar yang sama. Pemutaran ulang dialog yang selesai memakai salinan audio dalam memori sesi. Fungsi suara memakai batas bersama 120 permintaan per hari WIB.
 
-Bank latihan memuat 360 klip VoxCPM2 untuk 30 avatar, dua bahasa, dua gaya bicara, dan tiga dialog per gaya. Rekaman latihan dan dialog live memakai referensi sintetis Supertonic 3 yang sama untuk setiap pasangan avatar dan bahasa. [Model Supertonic 3](https://huggingface.co/supertone-oss-archive/supertonic-3)
+Enam puluh klip sintetis Supertonic 3 menjadi masukan referensi bagi VoxCPM2. Bank referensi menyimpan satu klip per avatar dan bahasa. [Model Supertonic 3](https://huggingface.co/supertone-oss-archive/supertonic-3)
 
 ```powershell
 npm run build:netlify
@@ -79,4 +79,4 @@ npx netlify-cli@27.20.1 dev --offline
 
 Untuk deploy dari Git, pilih `webxr` sebagai direktori dasar. Netlify CLI juga dapat mengunggah hasil build dan fungsi dari folder ini.
 
-Situs produksi dapat dibuka tanpa login. Kunci bawaan dibaca oleh fungsi Netlify dari penyimpanan privat proyek. Kuota bersama mencakup maksimal 120 permintaan AI per hari WIB. Saat kuota habis, latihan bisa dilanjutkan dengan naskah bawaan atau memakai kunci pribadi. Saat menunggu AI, pilih **Pakai naskah bawaan** untuk langsung melanjutkan sesi. [NARA WebXR di Netlify](https://nara-studio-webxr.netlify.app)
+Situs produksi dapat dibuka tanpa login. Fungsi Netlify membaca kredensial dari penyimpanan privat proyek. Kuota bersama mencakup maksimal 120 permintaan AI per hari WIB. Jika dialog gagal dimuat, pilih **Coba lagi** atau **Akhiri latihan**. [NARA WebXR di Netlify](https://nara-studio-webxr.netlify.app)

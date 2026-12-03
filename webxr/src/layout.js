@@ -80,6 +80,7 @@ export const layout = `
         <div class="card-top"><div class="phase"><span id="phase-light"></span><h2 id="phase-title"></h2></div><strong class="timer" id="timer"></strong></div>
         <progress max="180" value="180" id="time-bar" hidden></progress>
         <p class="phase-note" id="phase-note"></p>
+        <p class="phase-note subtle" id="dialog-wait" hidden></p>
         <div class="session-caption" id="session-caption" hidden><strong id="speaker-name"></strong><p id="speech-text"></p></div>
         <form id="write-form" hidden>
           <label for="draft" data-copy="type"></label>
@@ -104,22 +105,15 @@ export const layout = `
   <div class="dialog-body">
     <div class="card-top"><h2 id="settings-title" data-copy="settings"></h2><button class="button quiet" type="button" data-dismiss="settings" data-copy="close"></button></div>
     <section class="setting-group">
-      <div class="card-top"><h3 data-copy="mode"></h3><span class="settings-status" id="service-state" role="status"></span></div>
-      <select id="mode"><option value="auto" data-copy="autoMode"></option><option value="live" data-copy="live"></option><option value="offline" data-copy="offline"></option></select>
+      <div class="card-top"><h3 data-copy="live"></h3><span class="settings-status" id="service-state" role="status"></span></div>
       <p class="subtle" data-copy="modeDetail"></p>
-      <details class="credential">
-        <summary data-copy="personalKey"></summary>
-        <label class="field"><span data-copy="credential"></span><input type="password" id="token" placeholder="sk-…" autocomplete="off" spellcheck="false"></label>
-        <div class="inline"><button class="button alt" id="save-key" type="button" data-copy="saveKey"></button><button class="button quiet" id="clear-key" type="button" data-copy="clearKey"></button></div>
-        <p class="subtle" id="key-state" role="status"></p>
-      </details>
     </section>
     <section class="setting-group">
       <h3 data-copy="soundAndMic"></h3>
       <label class="field"><span data-copy="speechStyle"></span><select id="speechStyle"><option value="formal" data-copy="speechFormal"></option><option value="casual" data-copy="speechCasual"></option></select></label>
       <label class="check"><input type="checkbox" id="audio"><span data-copy="audio"></span></label>
-      <label class="field"><span data-copy="voiceSource"></span><select id="voiceSource"><option value="auto" data-copy="voiceAuto"></option><option value="local" data-copy="voiceLocal"></option></select></label>
-      <label class="check"><input type="checkbox" id="preloadVoice"><span data-copy="preloadVoice"></span></label>
+      <label class="check"><input type="checkbox" id="syncDialogue"><span data-copy="syncDialogue"></span></label>
+      <label class="check"><input type="checkbox" id="preloadMic"><span data-copy="preloadMic"></span></label>
       <div class="mic-readiness"><button class="button alt" id="prepare-mic" type="button" data-copy="prepareMic"></button><p class="subtle" id="mic-settings" role="status"></p></div>
     </section>
     <section class="setting-group">

@@ -1,7 +1,7 @@
 import "./style.css";
 import { layout } from "./layout.js";
 import { copy } from "./copy.js";
-import { loadSettings, saveSettings, readLocal, writeLocal, removeLocal, storeCredential, readCredential } from "./storage.js";
+import { loadSettings, saveSettings, readLocal, writeLocal, removeLocal } from "./storage.js";
 import { sampleDeck, importDeck } from "./deck.js";
 import { PracticeSession } from "./session.js";
 import { audioUnlock, speak, stopVoice, updateVoicePosition, prepareLine, Microphone } from "./speech.js";
@@ -14,12 +14,11 @@ const settings = loadSettings();
 const t = () => copy[settings.language] || copy.id;
 let deck = sampleDeck, pageIndex = 0, viewer, roster = [], profiles = [], importSerial = 0, roomSerial = 0;
 let ready = false, xrAvailable = false, recording = false, micPending = false;
-let localKey = "", keyResult = "", sessionMessage = "", roomMessage = "";
+let sessionMessage = "", roomMessage = "";
 let sharedAI = false, checkingAI = true;
 let configuredVox = false;
 let microphoneState = "micIdle", microphonePercent = 0;
-let voiceState = "voiceVoxRecorded", audioSignature = "";
-let playingVoice = "";
+let micWarmScheduled = false;
 let speaking = null, spokenLine = null, lastLine = null, voiceSerial = 0;
 let deckProgress = "", deckError = "", imageUrls = [];
 
@@ -30,10 +29,9 @@ const microphone = new Microphone(event => {
 });
 
 const session = new PracticeSession({
-  script: [], report: refresh, play: playLine, stop: interruptVoice,
-  prepare: line => {
-    if (settings.audio && settings.preloadVoice) prepareLine(line);
-  },
+  report: refresh, play: playLine, stop: interruptVoice,
+  prepare: (line, signal) => settings.audio ? prepareLine(line, signal) : undefined,
+  syncVoice: () => settings.audio && settings.syncDialogue,
   finish: () => writeLocal("lastPractice", { date: Date.now(), deck: deck.title, room: settings.room,
     time: settings.minutes * 60 - session.remaining, turns: session.turns, feedback: session.feedback }).catch(() => {})
 });
@@ -47,8 +45,6 @@ function applyCopy() {
   $("next").setAttribute("aria-label", t().following);
   $("xr-note").textContent = xrAvailable ? "" : t().xrUnavailable;
   $("enter-vr").title = xrAvailable ? "" : t().xrUnavailable;
-  $("key-state").textContent = keyResult || (localKey ? t().keySaved : t().noKey);
-  $("mode").setAttribute("aria-label", t().mode);
   $("help-button").setAttribute("aria-label", t().helpButton);
   $("camera-controls").setAttribute("aria-label", t().cameraView);
   paintViewControls();
@@ -57,8 +53,6 @@ function applyCopy() {
 }
 
 const clock = seconds => Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
-const hasAI = () => Boolean(sharedAI || localKey);
-const wantsAI = () => settings.mode !== "offline" && hasAI();
 
 function paintViewControls() {
   for (const button of app.querySelectorAll("[data-view]")) {
@@ -72,17 +66,14 @@ function paintViewControls() {
 
 function paintReadiness() {
   const labels = t();
-  const online = wantsAI();
-  const awaiting = settings.mode !== "offline" && !online && checkingAI;
-  const mode = labels[online ? "aiReady" : awaiting ? "availableCheck" : "offline"];
-  const voiceStatus = settings.audio ? playingVoice || voiceState : "voiceOff";
-  const voice = labels[voiceStatus];
+  const mode = labels[sharedAI ? "aiReady" : checkingAI ? "availableCheck" : "aiUnavailable"];
+  const voice = labels[!settings.audio ? "voiceOff" : configuredVox ? "voiceVox" :
+    checkingAI ? "voiceCheck" : "voiceUnavailable"];
   if ($("mode-text").textContent !== mode) $("mode-text").textContent = mode;
   if ($("voice-state").textContent !== voice) $("voice-state").textContent = voice;
-  $("ai-badge").dataset.state = online ? "ready" : awaiting ? "loading" : "idle";
-  $("voice-badge").dataset.state = settings.audio ? "ready" : "idle";
-  $("service-state").textContent = labels[localKey ? "personalSource" : sharedAI ? "managedSource" :
-    checkingAI ? "availableCheck" : "unavailableSource"];
+  $("ai-badge").dataset.state = sharedAI ? "ready" : checkingAI ? "loading" : "idle";
+  $("voice-badge").dataset.state = settings.audio && configuredVox ? "ready" : "idle";
+  $("service-state").textContent = labels[sharedAI ? "serviceReady" : checkingAI ? "availableCheck" : "aiUnavailable"];
 }
 
 async function preloadMicrophone() {
@@ -99,28 +90,13 @@ async function preloadMicrophone() {
   paintMessages();
 }
 
-function preloadAudio() {
-  const autoVoice = settings.voiceSource === "auto";
-  voiceState = autoVoice && wantsAI() && configuredVox ? "voiceVox" : "voiceVoxRecorded";
-  paintReadiness();
-  const signature = [settings.preloadVoice, ready].join(":");
-  if (signature === audioSignature) return;
-  audioSignature = signature;
-  if (!settings.preloadVoice || !ready) return;
+function scheduleMicrophone() {
+  if (micWarmScheduled || !settings.preloadMic || !ready) return;
+  micWarmScheduled = true;
   setTimeout(() => {
-    if (signature === audioSignature && ready) preloadMicrophone();
+    micWarmScheduled = false;
+    if (settings.preloadMic && ready) preloadMicrophone();
   }, 170);
-}
-
-function preloadScriptedVoices() {
-  if (!settings.audio || !settings.preloadVoice) return;
-  const preload = (key, person) => {
-    const line = session.local(key, person.profile);
-    session.prepare(line);
-  };
-  const [first, second] = session.picks;
-  if (first) preload("question_1", first);
-  if (second) for (const key of ["question_2", "feedback"]) preload(key, second);
 }
 
 async function checkAI() {
@@ -133,9 +109,7 @@ async function checkAI() {
     }
   } catch {}
   checkingAI = false;
-  if (session.phase === "presenting") session.context.managed = sharedAI;
   applyCopy();
-  preloadAudio();
 }
 
 function layoutInfo() {
@@ -150,8 +124,7 @@ function layoutInfo() {
 }
 
 function paintMessages() {
-  const notice = session.notice === "offline" ? "provider" : session.notice;
-  const parts = [sessionMessage, t()[notice], roomMessage].filter(Boolean);
+  const parts = [sessionMessage, t()[session.notice], roomMessage].filter(Boolean);
   $("session-message").hidden = !parts.length;
   $("session-message").textContent = parts.join(" ");
   const micText = t()[microphoneState] + (microphoneState === "loadingMic" && microphonePercent ? " · " + microphonePercent + "%" : "");
@@ -160,29 +133,43 @@ function paintMessages() {
   $("deck-note").textContent = layoutInfo();
 }
 
+function dialogueWait() {
+  const status = session.waitStatus(configuredVox && settings.audio && settings.syncDialogue);
+  if (!status) return "";
+  const labels = t();
+  const stage = labels[status.stage === "voice" ? "voiceLoading" :
+    status.kind === "feedback" ? "feedbackLoading" : "thinkingDetail"];
+  return stage + " · " + (status.seconds ? labels.waitEstimate.replace("{seconds}", status.seconds) : labels.waitLonger);
+}
+
 function phaseView() {
   const labels = t();
   const phase = session.phase;
   const presenting = phase === "presenting";
   const answering = phase === "answer";
+  const retrying = phase === "retry";
   const primary = { setup: labels.start, presenting: labels.endTalk, invite: labels.grant,
-    thinking: labels.quickQuestion, answer: $("draft").value.trim() ? labels.send : "", done: labels.again }[phase];
+    thinking: session.readyLine ? labels.showText : "", retry: labels.retryAction,
+    answer: $("draft").value.trim() ? labels.send : "", done: labels.again }[phase];
   const who = phase === "invite" && session.floor?.profile.label;
   const detail = who ? (settings.language === "id" ? who + " ingin bertanya." : who + " has a question.") : {
-    setup: labels.readyDetail, presenting: labels.presentingDetail, thinking: labels.thinkingDetail, done: session.feedback?.text || ""
+    setup: labels.readyDetail, presenting: labels.presentingDetail
   }[phase] || "";
   const feedback = phase === "done" && session.feedback;
   const line = spokenLine || session.caption || (feedback && { ...feedback, seat: session.picks.at(-1)?.seat });
+  const wait = dialogueWait();
   return {
-    room: labels[settings.room], title: labels[phase], detail, caption: line?.text, line,
-    primary: ready ? primary : "", canType: presenting || answering, canPause: presenting, canSkip: answering,
-    canReplay: !!lastLine && !presenting, micActive: recording, busy: recording || micPending,
+    room: labels[settings.room], title: phase === "thinking" && session.floorKind === "feedback" ? labels.feedback : labels[phase],
+    detail, wait, caption: line?.text, line,
+    primary: ready ? primary : "", canType: presenting || answering, canPause: presenting, canSkip: answering || retrying,
+    skipLabel: labels[retrying ? "finishPractice" : "skip"],
+    canReplay: settings.audio && canStreamVoice(lastLine) && (answering || phase === "done"), micActive: recording, busy: recording || micPending,
     micLabel: micPending ? labels.waitMic : recording ? labels.stopMic : labels.mic, pauseLabel: session.paused ? labels.resume : labels.pause,
     clock: clock(phase === "setup" ? settings.minutes * 60 : session.remaining),
     slide: labels.slide + " " + (pageIndex + 1) + "/" + deck.pages.length,
     labels, draft: $("draft").value, audio: settings.audio,
     speechStyle: phase === "setup" || presenting ? labels[settings.speechStyle === "formal" ? "speechFormal" : "speechCasual"] : "",
-    help: sessionMessage || labels[session.notice === "offline" ? "provider" : session.notice] || ""
+    help: wait || sessionMessage || labels[session.notice] || ""
   };
 }
 
@@ -202,6 +189,8 @@ function refresh() {
   $("time-bar").value = session.remaining;
   $("phase-note").hidden = !view.detail || phase === "done";
   $("phase-note").textContent = view.detail;
+  $("dialog-wait").hidden = !view.wait;
+  $("dialog-wait").textContent = view.wait;
   const line = phase === "done" ? session.feedback : view.line;
   $("session-caption").hidden = !line;
   $("speaker-name").textContent = phase === "done" ? t().feedback : line?.profile?.label || "";
@@ -221,6 +210,7 @@ function refresh() {
   $("pause").textContent = view.pauseLabel;
   $("replay").hidden = !view.canReplay;
   $("skip").hidden = !view.canSkip;
+  $("skip").textContent = view.skipLabel;
   $("skip").disabled = view.busy;
   $("pick-deck").disabled = phase !== "setup";
   $("use-sample").hidden = deck === sampleDeck || phase !== "setup";
@@ -303,7 +293,7 @@ async function loadRoom() {
     if (serial !== roomSerial || !result) return;
     roster = viewer.audience.people.flatMap((person, seat) => person ? [{ profile: person.profile, seat }] : []);
     ready = true;
-    preloadAudio();
+    scheduleMicrophone();
     if (result.failed.length || !viewer.audience.motions) roomMessage = t().partialRoom;
   } catch (error) {
     console.error(error);
@@ -331,7 +321,6 @@ function interruptVoice() {
   stopVoice();
   speaking = null;
   spokenLine = null;
-  playingVoice = "";
 }
 
 async function playLine(line) {
@@ -339,27 +328,21 @@ async function playLine(line) {
   if (!settings.audio || !line?.text) { refresh(); return; }
   interruptVoice();
   const id = voiceSerial;
-  const allowCloud = settings.voiceSource === "auto";
-  const streaming = canStreamVoice(line, allowCloud);
-  sessionMessage = streaming ? t().voiceLoading : "";
+  const streaming = canStreamVoice(line);
+  sessionMessage = streaming && !session.waiting ? t().voiceLoading : "";
   spokenLine = line;
   refresh();
   const position = viewer && line.seat != null ? () => viewer.voicePosition(line.seat) : undefined;
-  const heard = await speak(line, position, {
-    allowCloud,
-    onStart: (source) => {
-      if (id !== voiceSerial) return;
-      playingVoice = { vox: "voiceVox", voxRecorded: "voiceVoxRecorded", recorded: "voiceRecorded" }[source];
-      speaking = line.seat ?? null;
-      sessionMessage = "";
-      refresh();
-    }
+  const heard = await speak(line, position, () => {
+    if (id !== voiceSerial) return;
+    speaking = line.seat ?? null;
+    sessionMessage = "";
+    refresh();
   });
   if (id !== voiceSerial) return;
   speaking = null;
   spokenLine = null;
-  playingVoice = "";
-  sessionMessage = heard ? "" : t()[streaming || line.voice ? "voiceError" : "voiceCaption"];
+  sessionMessage = heard ? "" : t()[streaming ? "voiceError" : "voiceCaption"];
   refresh();
 }
 
@@ -394,6 +377,7 @@ async function micAction() {
 
 async function submit(skip) {
   if (micPending || recording) return;
+  if (skip && session.phase === "retry") return session.finishSession();
   const draft = $("draft").value.trim();
   if (session.phase === "answer" && (draft || skip)) {
     $("draft").value = "";
@@ -415,17 +399,15 @@ async function primary() {
     lastLine = null;
     sessionMessage = "";
     $("draft").value = "";
-    session.start(pageIndex, shuffle(roster), { ...settings,
-      mode: settings.mode === "offline" ? "offline" : "live", secret: localKey, managed: sharedAI }, deck);
-    if (settings.mode === "live" && !hasAI() && !checkingAI) session.notice = "key";
-    preloadScriptedVoices();
+    session.start(pageIndex, shuffle(roster), settings, deck);
   } else if (session.phase === "presenting") {
     session.addNotes($("draft").value);
     $("draft").value = "";
     sessionMessage = "";
     session.invite();
   } else if (session.phase === "invite") return session.reveal();
-  else if (session.phase === "thinking") session.useOfflineQuestion();
+  else if (session.phase === "thinking") session.showText();
+  else if (session.phase === "retry") return session.retry();
   else if (session.phase === "answer") return submit(false);
   else if (session.phase === "done") {
     interruptVoice();
@@ -460,7 +442,7 @@ async function action(key) {
 }
 
 function bindSettings() {
-  for (const id of ["minutes", "language", "topic", "summary", "mode", "quality", "audio", "voiceSource", "speechStyle", "preloadVoice", "ocr"]) {
+  for (const id of ["minutes", "language", "topic", "summary", "quality", "audio", "syncDialogue", "speechStyle", "preloadMic", "ocr"]) {
     const field = $(id);
     if (field.type === "checkbox") field.checked = Boolean(settings[id]);
     else field.value = settings[id] ?? "";
@@ -468,38 +450,19 @@ function bindSettings() {
       settings[id] = field.type === "checkbox" ? field.checked : id === "minutes" ? Number(field.value) : field.value;
       saveSettings(settings);
       if (id === "quality") viewer?.setQuality(settings.quality);
-      if ((id === "audio" && !settings.audio) || id === "voiceSource") interruptVoice();
+      if (id === "audio" && !settings.audio) {
+        interruptVoice();
+        sessionMessage = "";
+      }
+      if ((id === "syncDialogue" || id === "audio") && !settings[id]) session.showText();
       if (id === "speechStyle" && session.phase !== "setup") {
         session.context.speechStyle = settings.speechStyle;
-        preloadScriptedVoices();
       }
-      if (id === "language") { keyResult = ""; applyCopy(); pageTiles(); }
+      if (id === "language") { applyCopy(); pageTiles(); }
       else refresh();
-      if (["language", "mode", "audio", "voiceSource", "speechStyle", "preloadVoice"].includes(id)) preloadAudio();
+      if (id === "preloadMic") scheduleMicrophone();
     });
   }
-  $("save-key").onclick = async () => {
-    try {
-      const value = $("token").value.trim();
-      await storeCredential(value);
-      localKey = value;
-      $("token").value = "";
-      keyResult = t().keySaved;
-    } catch { keyResult = t().invalidKey; }
-    applyCopy();
-    preloadAudio();
-  };
-  $("clear-key").onclick = async () => {
-    try {
-      await removeLocal("credential");
-      localKey = "";
-      if (session.context) session.context.secret = "";
-      keyResult = "";
-      $("token").value = "";
-    } catch { keyResult = t().invalidKey; }
-    applyCopy();
-    preloadAudio();
-  };
   $("prepare-mic").onclick = preloadMicrophone;
 }
 
@@ -592,21 +555,14 @@ async function initialize() {
     applyCopy();
   }).catch(() => {});
   checkAI();
-  readCredential().then(value => {
-    localKey = value;
-    applyCopy();
-    preloadAudio();
-  }).catch(() => {});
   readLocal("deck").then(value => {
     if (value?.pages?.length && !importSerial) { deck = value; moveSlide(0, true); }
   }).catch(() => {});
   try {
-    const [{ shuffle }, catalog, script] = await Promise.all([
-      import("./audience.js"), fetch("/media/AvatarCatalog.json").then(response => response.json()),
-      fetch("/media/OfflineScript.json").then(response => response.json())
+    const [{ shuffle }, catalog] = await Promise.all([
+      import("./audience.js"), fetch("/media/AvatarCatalog.json").then(response => response.json())
     ]);
     profiles = shuffle(catalog.entries).slice(0, 24);
-    session.script = script.lines;
     await loadRoom();
   } catch (error) {
     console.error(error);
@@ -615,10 +571,11 @@ async function initialize() {
     refresh();
   }
   setInterval(() => {
-    if (session.phase !== "presenting") return;
-    const before = session.remaining;
-    session.tick();
-    if (before !== session.remaining) refresh();
+    if (session.phase === "presenting") {
+      const before = session.remaining;
+      session.tick();
+      if (before !== session.remaining) refresh();
+    } else if (session.waiting && dialogueWait() !== $("dialog-wait").textContent) refresh();
   }, 245);
 }
 initialize();

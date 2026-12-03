@@ -1,11 +1,10 @@
-import formalScript from "./formal-script.json" with { type: "json" };
-
 const linesIn = (text) => String(text || "").trim().replace(/\s+/g, " ");
 const cut = (text, limit) => linesIn(text).slice(0, limit);
 
 export class PracticeSession {
   constructor(options) {
     Object.assign(this, options);
+    this.estimates = { text: 7000, voice: 5000 };
     this.reset();
   }
 
@@ -23,7 +22,6 @@ export class PracticeSession {
     this.feedback = null;
     this.notice = "";
     this.followed = false;
-    this.onlineUnavailable = false;
     this.paused = false;
   }
 
@@ -68,24 +66,14 @@ export class PracticeSession {
 
   invite() {
     this.caption = null;
-    this.floor = this.picks[this.round];
-    if (!this.floor) return this.end();
-    this.floorKind = "question";
-    this.phase = "invite";
-    this.pending = this.request("question", this.floor);
-    this.report();
+    const participant = this.picks[this.round];
+    if (participant) return this.begin("question", participant, "invite");
+    const reviewer = this.picks.at(-1);
+    if (reviewer) return this.begin("feedback", reviewer, "thinking");
+    this.finishSession();
   }
 
   get language() { return this.context?.language || "id"; }
-
-  local(key, profile) {
-    const entry = this.script.find(row => row.key === key);
-    const language = this.language;
-    const style = this.context?.speechStyle === "formal" ? "formal" : "casual";
-    const formalText = style === "formal" ? formalScript[key]?.[language] : undefined;
-    const text = (formalText || entry?.[language] || "").replace("{name}", profile?.label || "");
-    return { text, profile, language, voice: formalText ? "formal_" + key : key };
-  }
 
   snapshot(kind, who) {
     const material = this.context;
@@ -108,70 +96,110 @@ export class PracticeSession {
     };
   }
 
-  get canAskAI() {
-    return this.context?.mode === "live" && (this.context.secret || this.context.managed) && !this.onlineUnavailable;
+  waitStatus(includeVoice = false) {
+    if (!this.waiting) return null;
+    const { stage, kind, since } = this.waiting;
+    const remaining = this.estimates[stage] - (performance.now() - since);
+    const extra = stage === "text" && includeVoice ? this.estimates.voice : 0;
+    return { stage, kind, seconds: Math.max(0, Math.ceil((remaining + extra) / 1000)) };
   }
 
-  request(kind, who) {
-    if (!this.canAskAI) return Promise.resolve(null);
-    const controller = new AbortController();
-    this.controller = controller;
-    return fetch("/api/turn", {
-      method: "POST",
-      headers: { "Content-Type": "application/json",
-        ...(this.context.secret ? { "X-Nara-Key": this.context.secret } : {}) },
-      body: JSON.stringify(this.snapshot(kind, who)),
-      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(18000)])
-    }).then(async response => {
+  observe(stage, since) {
+    this.estimates[stage] = .7 * this.estimates[stage] + .3 * (performance.now() - since);
+  }
+
+  async request(kind, who, signal) {
+    const language = this.language;
+    const since = performance.now();
+    this.waiting = { stage: "text", kind, since };
+    try {
+      const response = await fetch("/api/turn", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(this.snapshot(kind, who)),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(18000)])
+      });
       const result = await response.json();
-      if (controller.signal.aborted) return null;
+      if (signal.aborted) return null;
       if (response.ok && typeof result.text === "string" && result.text.trim()) {
-        const line = { text: cut(result.text, 600), profile: who?.profile, language: this.language, speech: result.speech };
-        this.prepare?.(line);
-        return line;
+        this.observe("text", since);
+        const line = { text: cut(result.text, 600), profile: who.profile, language, speech: result.speech };
+        const audio = this.prepare?.(line, signal);
+        this.waiting = null;
+        const voiceReady = audio && this.trackAudio(audio, kind, signal);
+        this.report();
+        return { line, voiceReady };
       }
-      this.notice = ["key", "rate", "budget"].includes(result.error) ? result.error :
-        response.status === 429 ? "rate" : "offline";
-      if (this.notice !== "offline" || result.error === "timeout") this.onlineUnavailable = true;
-      return null;
-    }).catch(error => {
-      if (!controller.signal.aborted) {
-        this.notice = "offline";
-        if (error.name === "TimeoutError") this.onlineUnavailable = true;
-      }
-      return null;
-    });
+      this.notice = ["rate", "budget", "timeout"].includes(result.error) ? result.error :
+        response.status === 429 ? "rate" : "provider";
+    } catch (error) {
+      if (signal.aborted) return null;
+      this.notice = error.name === "TimeoutError" ? "timeout" : "provider";
+    }
+    this.waiting = null;
+    this.phase = "retry";
+    this.report();
+    return null;
+  }
+
+  async trackAudio(audio, kind, signal) {
+    const since = performance.now();
+    this.waiting = { stage: "voice", kind, since };
+    const ready = await Promise.resolve(audio).catch(() => false);
+    if (signal.aborted) return false;
+    if (ready) this.observe("voice", since);
+    this.waiting = null;
+    this.report();
+    return ready;
   }
 
   cancel() {
     this.controller?.abort();
+    this.pending = null;
+    this.waiting = null;
+    this.readyLine = null;
     this.serial = (this.serial || 0) + 1;
   }
 
-  async reveal() {
-    if (!["invite", "presenting"].includes(this.phase) || !this.floor) return;
-    const id = this.serial;
+  begin(kind, who, phase) {
+    this.cancel();
+    this.floor = who;
+    this.floorKind = kind;
+    this.notice = "";
+    this.phase = phase;
+    this.controller = new AbortController();
+    this.pending = this.request(kind, who, this.controller.signal);
+    this.report();
+    if (phase === "thinking") return this.complete();
+  }
+
+  reveal() {
+    if (this.phase !== "invite") return;
     this.phase = "thinking";
     this.report();
-    const question = await this.pending;
-    if (this.serial !== id) return;
-    this.showQuestion(question);
+    return this.complete();
   }
 
-  useOfflineQuestion() {
-    if (this.phase !== "thinking") return;
-    this.cancel();
-    this.onlineUnavailable = true;
-    this.notice = "useScript";
-    this.showQuestion(null);
+  retry() {
+    if (this.phase === "retry") return this.begin(this.floorKind, this.floor, "thinking");
   }
 
-  showQuestion(question) {
-    if (!question && this.floorKind === "followup") {
-      this.round++;
-      return this.invite();
+  async complete() {
+    const id = this.serial;
+    const result = await this.pending;
+    if (!result || this.serial !== id || this.phase !== "thinking") return;
+    this.readyLine = result.line;
+    if (result.voiceReady && this.syncVoice?.()) {
+      this.report();
+      await result.voiceReady;
     }
-    const line = question || this.local("question_" + (this.round + 1), this.floor.profile);
+    if (this.serial === id) this.showText();
+  }
+
+  showText() {
+    if (this.phase !== "thinking" || !this.readyLine) return;
+    const line = this.readyLine;
+    this.readyLine = null;
+    if (this.floorKind === "feedback") return this.finishSession(line);
     this.caption = { ...line, seat: this.floor.seat };
     this.turns.push({ line, seat: this.floor.seat, answer: "", kind: this.floorKind });
     this.phase = "answer";
@@ -185,35 +213,25 @@ export class PracticeSession {
     if (!answer && !skipped) return;
     this.turns.at(-1).answer = answer;
     this.stop();
-    if (!skipped && this.round === 0 && !this.followed && this.canAskAI &&
-      answer.split(/\s+/).length >= 6) {
+    if (!skipped && this.round === 0 && !this.followed && answer.split(/\s+/).length >= 6) {
       this.followed = true;
-      this.floorKind = "followup";
       this.caption = null;
-      this.phase = "invite";
-      this.pending = this.request("followup", this.floor);
-      return this.report();
+      return this.begin("followup", this.floor, "invite");
     }
     this.round++;
     this.invite();
   }
 
-  async end() {
-    const id = this.serial;
+  finishSession(line = null) {
+    const participant = this.floor;
+    if (!line) this.cancel();
     this.floor = null;
     this.caption = null;
     this.phase = "done";
-    const participant = this.picks.at(-1);
-    this.feedback = this.local("feedback", participant?.profile);
-    this.report();
-    if (this.canAskAI) {
-      const response = await this.request("feedback", participant);
-      if (id !== this.serial) return;
-      if (response) this.feedback = response;
-    }
-    if (id !== this.serial) return;
+    this.notice = "";
+    this.feedback = line;
     this.report();
     this.finish();
-    if (participant) this.play({ ...this.feedback, seat: participant.seat });
+    if (line) this.play({ ...line, seat: participant?.seat });
   }
 }

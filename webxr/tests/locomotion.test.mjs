@@ -53,7 +53,7 @@ for (const room of ["university", "if110"]) {
   });
 }
 
-test("Oxford seats face the open center and leave a walkable aisle between the arcs", () => {
+test("Seminar seats face the open center and leave a walkable aisle between the arcs", () => {
   const { markers, seatYaw } = JSON.parse(readFileSync(new URL("../public/media/rooms/oxford.json", import.meta.url)));
   const seatNames = Object.keys(markers).filter(name => name.startsWith("NaraAudienceSeat_")).sort();
   const seats = seatNames.map(name => markers[name]);

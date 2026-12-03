@@ -1,12 +1,9 @@
-import { playStreamSpeech } from "./stream-speech.js";
-import { canStreamVoice, castRecording } from "./voice-cast.js";
+import { playStreamSpeech, prepareStreamSpeech } from "./stream-speech.js";
+import { canStreamVoice } from "./voice-cast.js";
 
 let context;
 let cancelPlayback;
 let syncVoicePosition;
-let generation = 0;
-const recordedAudio = new Map();
-const audioCache = new Map();
 
 export function audioUnlock() {
   const WebAudio = globalThis.AudioContext || globalThis.webkitAudioContext;
@@ -17,7 +14,6 @@ export function audioUnlock() {
 }
 
 export function stopVoice() {
-  generation++;
   const cancel = cancelPlayback;
   cancelPlayback = null;
   cancel?.();
@@ -64,92 +60,26 @@ function voiceOutput(audio, getPosition) {
   };
 }
 
-async function playRecording(path, getPosition, turn, onStart) {
-  const audio = audioUnlock();
-  if (!audio || turn !== generation) return false;
-  let decoded = audioCache.get(path);
-  if (!decoded) {
-    decoded = await audio.decodeAudioData((await recording(path)).slice(0));
-    audioCache.set(path, decoded);
-    if (audioCache.size > 14) audioCache.delete(audioCache.keys().next().value);
-  }
-  if (turn !== generation || audio.state === "closed") return false;
-  return new Promise(resolve => {
-    const source = audio.createBufferSource();
-    const output = voiceOutput(audio, getPosition);
-    source.buffer = decoded;
-    source.connect(output.input);
-    const finish = (completed) => {
-      clearTimeout(timer);
-      if (cancelPlayback === cancel) cancelPlayback = null;
-      source.onended = null;
-      if (!completed) {
-        try { source.stop(); } catch {}
-      }
-      source.disconnect();
-      output.disconnect();
-      resolve(completed);
-    };
-    const cancel = () => finish(false);
-    const timer = setTimeout(cancel, (decoded.duration + 2) * 1000);
-    cancelPlayback = cancel;
-    source.onended = () => finish(true);
-    try {
-      source.start();
-      onStart?.();
-    } catch {
-      cancel();
-    }
-  });
+export function prepareLine(line, signal) {
+  return canStreamVoice(line) ? prepareStreamSpeech(line, signal) : undefined;
 }
 
-function recording(path) {
-  if (!recordedAudio.has(path)) {
-    const promise = fetch(path, { priority: "low" }).then(response => {
-      if (!response.ok) throw new Error("recording");
-      return response.arrayBuffer();
-    }).catch(error => { recordedAudio.delete(path); throw error; });
-    recordedAudio.set(path, promise);
-    if (recordedAudio.size > 9) recordedAudio.delete(recordedAudio.keys().next().value);
-  }
-  return recordedAudio.get(path);
-}
-
-export function prepareLine(line) {
-  const clip = castRecording(line);
-  if (clip) recording(clip.path).catch(() => {});
-}
-
-export async function speak(line, getPosition, { allowCloud = true, onStart } = {}) {
+export async function speak(line, getPosition, onStart) {
   stopVoice();
-  const turn = generation;
-  if (canStreamVoice(line, allowCloud)) {
-    const audio = audioUnlock();
-    if (audio) {
-      const controller = new AbortController();
-      const cancel = () => controller.abort();
-      cancelPlayback = cancel;
-      const output = voiceOutput(audio, getPosition);
-      let started = false;
-      try {
-        const heard = await playStreamSpeech(line, line.language, audio, output.input, controller, () => {
-          started = true;
-          onStart?.("vox");
-        });
-        if (heard) return true;
-      } catch {} finally {
-        if (cancelPlayback === cancel) cancelPlayback = null;
-        output.disconnect();
-      }
-      // Keep the same voice on replay and avoid starting another clip mid-sentence.
-      if (turn !== generation || started) return false;
-    }
-  }
-  const clip = castRecording(line);
-  if (!clip || turn !== generation) return false;
+  if (!canStreamVoice(line)) return false;
+  const audio = audioUnlock();
+  if (!audio) return false;
+
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  cancelPlayback = cancel;
+  const output = voiceOutput(audio, getPosition);
   try {
-    return await playRecording(clip.path, getPosition, turn, () => onStart?.(clip.source));
-  } catch { return false; }
+    return await playStreamSpeech(line, audio, output.input, controller, onStart);
+  } catch { return false; } finally {
+    if (cancelPlayback === cancel) cancelPlayback = null;
+    output.disconnect();
+  }
 }
 
 export class Microphone {

@@ -5,5 +5,5 @@ import { voxConfig } from "../voxcpm.mjs";
 export const config = { path: "/api/availability", method: "GET" };
 
 export default async function availability() {
-  return turnAvailability(await readManagedKey(), [], Boolean(voxConfig()));
+  return turnAvailability(await readManagedKey(), Boolean(voxConfig()));
 }

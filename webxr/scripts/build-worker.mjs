@@ -7,8 +7,9 @@ await writeFile(new URL("index.js", out), handler + `
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
-    if (path === "/api/turn") return handleTurn(request);
-    if (path === "/api/availability" && request.method === "GET") return turnAvailability();
+    const managedKey = env.NARA_AISUBS_API_KEY?.trim();
+    if (path === "/api/turn") return handleTurn(request, fetch, { managedKey });
+    if (path === "/api/availability" && request.method === "GET") return turnAvailability(managedKey);
     return env.ASSETS.fetch(request);
   }
 };

@@ -12,11 +12,11 @@ export const config = {
 
 export default async function turn(request) {
   const isTurn = request.method === "POST";
-  const managedKey = isTurn && !request.headers.get("X-Nara-Key") ? await readManagedKey() : "";
-  const services = { vox: isTurn ? voxConfig() : null };
+  const managedKey = isTurn ? await readManagedKey() : "";
+  const vox = isTurn ? voxConfig() : null;
   return handleTurn(request, fetch, {
     managedKey,
-    speechGrant: (...args) => authorizeSpeech(services, ...args),
+    speechGrant: (...args) => authorizeSpeech(vox, ...args),
     reserveManaged: () => reserveDailyTurn(getStore({ name: "nara-shared-ai", consistency: "strong" }))
   });
 }

@@ -1,11 +1,73 @@
+const sampleRate = 48000;
+const initialBytes = sampleRate * 2 * .12;
+const blockBytes = sampleRate * 2 * .04;
+const byteLimit = sampleRate * 2 * 120;
+const prepared = new WeakMap();
 const rendered = new WeakMap();
 
-// Fetch and play signed 16-bit mono PCM as it arrives. Network chunks can end mid-sample.
-export async function playStreamSpeech(line, language, audio, output, controller, onStart) {
+async function openSpeech(line, controller, sessionSignal) {
+  const timer = setTimeout(() => controller.abort(), 12000);
+  const signals = [controller.signal];
+  if (sessionSignal) signals.push(sessionSignal);
+  let reader;
+  try {
+    const response = await fetch("/api/speech", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: line.text, language: line.language, speech: line.speech }),
+      signal: AbortSignal.any(signals)
+    });
+    if (!response.ok || !response.body || !response.headers.get("Content-Type")?.startsWith("application/octet-stream") ||
+        Number(response.headers.get("X-Nara-Sample-Rate")) !== sampleRate) {
+      await response.body?.cancel();
+      return null;
+    }
+    reader = response.body.getReader();
+    const prefix = [];
+    let bytes = 0;
+    while (bytes < initialBytes) {
+      const { done, value } = await reader.read();
+      if (done) {
+        if (bytes && bytes % 2 === 0) return { reader, prefix, done: true };
+        break;
+      }
+      bytes += value.length;
+      if (bytes > byteLimit) break;
+      prefix.push(value);
+    }
+    if (bytes >= initialBytes && bytes <= byteLimit) return { reader, prefix, done: false };
+  } catch {
+    // A failed or canceled request leaves the live dialogue available as text.
+  } finally { clearTimeout(timer); }
+  reader?.cancel().catch(() => {});
+  return null;
+}
+
+function getSpeechLoad(line, signal) {
+  let load = prepared.get(line.speech);
+  if (!load) {
+    const controller = new AbortController();
+    load = { controller, opened: openSpeech(line, controller, signal) };
+    prepared.set(line.speech, load);
+  }
+  return load;
+}
+
+export function prepareStreamSpeech(line, signal) {
+  if (rendered.has(line.speech)) return Promise.resolve(true);
+  return getSpeechLoad(line, signal).opened.then(Boolean);
+}
+
+// Play the same request that warmed the first PCM block and cache it for replay.
+export async function playStreamSpeech(line, audio, output, controller, onStart) {
   const signal = controller.signal;
+  if (signal.aborted) return false;
+  const cached = rendered.get(line.speech);
+  const load = cached ? null : getSpeechLoad(line);
+  if (load) prepared.delete(line.speech);
   const sources = new Set();
   let reader, drained;
   const stop = () => {
+    load?.controller.abort();
     for (const source of sources) {
       source.onended = null;
       try { source.stop(); } catch {}
@@ -19,46 +81,29 @@ export async function playStreamSpeech(line, language, audio, output, controller
   let timer, started = false;
   let nextTime = 0;
   try {
-    const cached = rendered.get(line.speech);
+    const opened = cached ? { reader: cached.stream().getReader(), prefix: [], done: false } : await load.opened;
+    reader = opened?.reader;
+    if (!opened || signal.aborted) return false;
     const watch = (ms = 6000) => {
       clearTimeout(timer);
       timer = setTimeout(() => controller.abort(), ms);
     };
-    const vox = line.speech.provider === "vox";
-    watch(vox ? 12000 : 6000);
-    const response = cached ? new Response(cached.body) : await fetch("/api/speech", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: line.text, language, speech: line.speech }), signal
-    });
-    if (!response.ok || !response.body || (!cached && !response.headers.get("Content-Type")?.startsWith("application/octet-stream"))) {
-      await response.body?.cancel();
-      return false;
-    }
-    const expectedRate = vox ? 48000 : 24000;
-    const sampleRate = cached?.sampleRate ?? Number(response.headers.get("X-Nara-Sample-Rate") || expectedRate);
-    if (sampleRate !== expectedRate) {
-      await response.body.cancel();
-      return false;
-    }
-    const initialBytes = sampleRate * 2 * .12;
-    const blockBytes = sampleRate * 2 * .04;
-    reader = response.body.getReader();
     const chunks = [];
     let pending = new Uint8Array(0);
     let bytes = 0;
+    const append = value => {
+      bytes += value.length;
+      if (bytes > byteLimit) return false;
+      if (!cached) chunks.push(value);
+      const data = new Uint8Array(pending.length + value.length);
+      data.set(pending);
+      data.set(value, pending.length);
+      pending = data;
+      return true;
+    };
+    for (const value of opened.prefix) if (!append(value)) return false;
+    let done = opened.done;
     for (;;) {
-      const { done, value } = await reader.read();
-      if (signal.aborted) return false;
-      if (!done) {
-        bytes += value.length;
-        if (bytes > sampleRate * 2 * 120) return false;
-        if (!cached) chunks.push(value);
-        const data = new Uint8Array(pending.length + value.length);
-        data.set(pending);
-        data.set(value, pending.length);
-        pending = data;
-        watch();
-      }
       const minBytes = started ? blockBytes : initialBytes;
       if (pending.length >= minBytes || (done && pending.length >= 2)) {
         const frames = Math.floor(pending.length / 2);
@@ -82,12 +127,17 @@ export async function playStreamSpeech(line, language, audio, output, controller
         if (!started) { started = true; onStart?.(); }
       }
       if (done) break;
+      watch();
+      const packet = await reader.read();
+      if (signal.aborted) return false;
+      done = packet.done;
+      if (!done && !append(packet.value)) return false;
     }
     if (!started || pending.length) return false;
     clearTimeout(timer);
-    if (!cached) rendered.set(line.speech, { body: new Blob(chunks), sampleRate });
+    if (!cached) rendered.set(line.speech, new Blob(chunks));
     if (sources.size) {
-      timer = setTimeout(() => controller.abort(), (Math.max(0, nextTime - audio.currentTime) + 3) * 1000);
+      watch((Math.max(0, nextTime - audio.currentTime) + 3) * 1000);
       await new Promise(resolve => { drained = resolve; });
     }
     return !signal.aborted;
