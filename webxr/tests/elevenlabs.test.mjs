@@ -3,7 +3,11 @@ import test from "node:test";
 import { handleTurn, turnAvailability } from "../src/api.js";
 import { authorizeSpeech, streamSpeech, voiceConfig } from "../netlify/elevenlabs.mjs";
 
-const config = voiceConfig({ ELEVENLABS_API_KEY: "unit-test", ELEVENLABS_VOICE_IDS: " voiceA, voiceB " });
+const config = voiceConfig({
+  ELEVENLABS_API_KEY: "unit-test",
+  ELEVENLABS_VOICE_IDS: " voiceA, voiceB ",
+  ELEVENLABS_INDONESIAN_VOICES: JSON.stringify({ female: ["nadia", "maya"], male: ["raka"], avatars: { Male_Adult_02: "custom" } })
+});
 const text = "Apa kesimpulan presentasimu?";
 const language = "id";
 const reserve = async () => true;
@@ -19,23 +23,47 @@ test("missing voice configuration preserves text-only replies", async () => {
     assert.equal(voiceConfig(env), null);
   }
   assert.equal(authorizeSpeech(null, text, language), undefined);
-  assert.deepEqual(await turnAvailability().json(), { managed: false, elevenLabs: false });
+  assert.deepEqual(await turnAvailability().json(), { managed: false, elevenLabs: false, elevenLabsLanguages: [] });
   assert.equal((await streamSpeech(post("/api/speech", {}), null, reserve)).status, 503);
+});
+
+test("assigns Indonesian voices by avatar and accepts portrait numbers from older clients", async () => {
+  const assigned = speaker => authorizeSpeech(config, text, "id", speaker)?.voice;
+  assert.equal(assigned("Female_Adult_01"), "nadia");
+  assert.equal(assigned("Female_Adult_02"), "maya");
+  assert.equal(assigned("Female_Adult_03"), "nadia");
+  assert.equal(assigned("Male_Adult_01"), "raka");
+  assert.equal(assigned("Male_Adult_02"), "custom");
+  assert.equal(assigned(3), "custom");
+  assert.equal(assigned("unknown"), undefined);
+  assert.equal(authorizeSpeech(config, "What is your conclusion?", "en", "Male_Adult_02").voice, "voiceB");
+  const availability = await turnAvailability(undefined, [...config.languages.keys()]).json();
+  assert.deepEqual(availability.elevenLabsLanguages, ["en", "id"]);
+});
+
+test("Indonesian uses local speech until its own voice IDs are configured", () => {
+  for (const indonesia of [undefined, "{}", '{"female":["bad/id"]}', '{"avatars":{"Female_Adult_01":["invalid"]}}']) {
+    const english = voiceConfig({
+      ELEVENLABS_API_KEY: "unit-test", ELEVENLABS_VOICE_IDS: "voiceA,voiceB", ELEVENLABS_INDONESIAN_VOICES: indonesia
+    });
+    assert.equal(authorizeSpeech(english, text, "id", "Female_Adult_01"), undefined);
+    assert.equal(authorizeSpeech(english, "What is your conclusion?", "en", "Female_Adult_01").voice, "voiceA");
+  }
 });
 
 test("a generated turn authorizes its speaker and streams the first bytes before completion", async () => {
   const completion = () => Response.json({ choices: [{ message: { content: JSON.stringify({ text }) } }] });
-  const turn = await handleTurn(post("/api/turn", { kind: "question", language, speaker: 3 }), completion, {
+  const turn = await handleTurn(post("/api/turn", { kind: "question", language, speaker: "Male_Adult_02" }), completion, {
     managedKey: "sk-" + "t".repeat(15),
     speechGrant: (...args) => authorizeSpeech(config, ...args)
   });
   const line = await turn.json();
   assert.equal(line.text, text);
-  assert.equal(line.speech.voice, "voiceB");
+  assert.equal(line.speech.voice, "custom");
   assert.ok(!JSON.stringify(line).includes(config.key));
   let controller;
   const response = await streamSpeech(post("/api/speech", { ...line, language }), config, reserve, (url, options) => {
-    assert.equal(new URL(url).pathname, "/v1/text-to-speech/voiceB/stream");
+    assert.equal(new URL(url).pathname, "/v1/text-to-speech/custom/stream");
     assert.equal(new URL(url).searchParams.get("output_format"), "pcm_24000");
     assert.deepEqual(JSON.parse(options.body), {
       model_id: "eleven_flash_v2_5", language_code: "id", text,
@@ -63,6 +91,7 @@ test("invalid requests cannot spend the shared quota", async () => {
     [post("/api/speech", { ...body, text: "different" }), 403],
     [post("/api/speech", { ...body, language: "en" }), 403],
     [post("/api/speech", { ...body, speech: { ...speech, voice: "voiceB" } }), 403],
+    [post("/api/speech", { ...body, speech: { ...speech, voice: "maya" } }), 403],
     [post("/api/speech", { ...body, speech: { ...speech, expires: Date.now() - 1 } }), 403],
     [post("/api/speech", { ...body, speech: { ...speech, proof: [speech.proof] } }), 403],
     [post("/api/speech", body, { Origin: "https://other.example" }), 403],

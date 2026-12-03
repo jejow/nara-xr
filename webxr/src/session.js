@@ -92,7 +92,7 @@ export class PracticeSession {
     return {
       kind,
       language: this.language,
-      speaker: who?.profile?.portrait,
+      speaker: who?.profile?.id ?? who?.profile?.portrait,
       topic: cut(material.topic || this.deck.title, 120),
       summary: cut(material.summary, 1800),
       slides: cut(contents.filter(Boolean).join(" · "), 4200),

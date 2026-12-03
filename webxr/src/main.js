@@ -15,7 +15,7 @@ let deck = sampleDeck, pageIndex = 0, viewer, roster = [], profiles = [], import
 let ready = false, xrAvailable = false, recording = false, micPending = false;
 let localKey = "", keyResult = "", sessionMessage = "", roomMessage = "";
 let sharedAI = false, checkingAI = true;
-let cloudSpeech = false;
+let cloudSpeechLanguages = [];
 let microphoneState = "micIdle", microphonePercent = 0;
 let voiceState = "voiceStandby", audioSignature = "", audioRevision = 0;
 let playingVoice = "";
@@ -58,7 +58,7 @@ function applyCopy() {
 const clock = seconds => Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
 const hasAI = () => Boolean(sharedAI || localKey);
 const wantsAI = () => settings.mode !== "offline" && hasAI();
-const wantsCloudVoice = () => cloudSpeech && settings.voiceSource === "auto";
+const wantsCloudVoice = () => cloudSpeechLanguages.includes(settings.language) && settings.voiceSource === "auto";
 
 function paintViewControls() {
   for (const button of app.querySelectorAll("[data-view]")) {
@@ -132,7 +132,8 @@ async function checkAI() {
     if (response.ok) {
       const availability = await response.json();
       sharedAI = availability.managed === true;
-      cloudSpeech = availability.elevenLabs === true;
+      cloudSpeechLanguages = Array.isArray(availability.elevenLabsLanguages) ? availability.elevenLabsLanguages :
+        availability.elevenLabs === true ? ["en"] : [];
     }
   } catch {}
   checkingAI = false;

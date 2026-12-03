@@ -50,8 +50,8 @@ export async function readRequestJson(request, byteLimit) {
   }
 }
 
-export function turnAvailability(managedKey, elevenLabs = false) {
-  return json({ managed: isKey(managedKey), elevenLabs });
+export function turnAvailability(managedKey, elevenLabsLanguages = []) {
+  return json({ managed: isKey(managedKey), elevenLabs: elevenLabsLanguages.length > 0, elevenLabsLanguages });
 }
 
 export async function handleTurn(request, fetchUpstream = fetch, { managedKey, reserveManaged, speechGrant } = {}) {

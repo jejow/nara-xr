@@ -45,7 +45,10 @@ Jalankan dari folder `webxr`. Netlify menyajikan `dist/client` dan menjalankan t
 
 Netlify Functions membaca kunci GPT dan ElevenLabs dari store privat Netlify Blobs bernama **nara-runtime** dengan nama **aisubs-key** dan **elevenlabs-key**. Keduanya juga menerima konfigurasi server melalui environment variable **NARA_AISUBS_API_KEY** dan **ELEVENLABS_API_KEY**.
 
-Atur **ELEVENLABS_VOICE_IDS** di konfigurasi Netlify Production dan deploy ulang setelah mengubahnya. Pisahkan Voice ID yang dapat dipakai akun lewat API dengan koma. Untuk sepasang suara, tempatkan suara perempuan lalu laki-laki mengikuti urutan profil NPC.
+Atur Voice ID yang telah diuji dengan API akun di konfigurasi Netlify Production dan deploy ulang setelah mengubahnya.
+
+- **ELEVENLABS_VOICE_IDS** berisi Voice ID bahasa Inggris yang dipisahkan koma. Untuk sepasang suara, tempatkan suara perempuan lalu laki-laki mengikuti urutan profil NPC.
+- **ELEVENLABS_INDONESIAN_VOICES** menerima JSON seperti {"female":["voiceNadia","voiceMaya"],"male":["voiceRaka"]} untuk Voice Design dalam bahasa Indonesia. Jika diperlukan, properti "avatars" dapat memetakan ID karakter langsung ke Voice ID, misalnya "avatars":{"Female_Adult_01":"voiceNadia"}. Penetapan suara mengikuti profil NPC meski tempat duduknya diacak. Saat profil belum punya suara Indonesia terkonfigurasi, dialog Indonesia dibacakan dengan suara lokal.
 
 Saat audio aktif, server mengirim teks dialog NPC ke ElevenLabs dengan pilihan suara dan bahasa. Browser memutar streaming PCM 24 kHz dari posisi penanya dan memakai suara lokal saat layanan gagal sebelum mulai bicara. Saat pemuatan otomatis aktif, suara lokal disiapkan di latar belakang. Putar ulang untuk memakai suara lokal jika streaming terputus di tengah dialog. Mode offline memakai rekaman proyek. Pemutaran ulang dialog ElevenLabs yang selesai memakai salinan audio dalam memori sesi. Fungsi suara memakai batas bersama 120 permintaan per hari WIB. Saat dialog ElevenLabs diputar, judul halaman mencantumkan elevenlabs.io untuk atribusi.
 

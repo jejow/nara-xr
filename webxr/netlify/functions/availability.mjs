@@ -6,5 +6,5 @@ export const config = { path: "/api/availability", method: "GET" };
 
 export default async function availability() {
   const [managedKey, voice] = await Promise.all([readManagedKey(), readVoiceConfig()]);
-  return turnAvailability(managedKey, Boolean(voice));
+  return turnAvailability(managedKey, voice ? [...voice.languages.keys()] : []);
 }
