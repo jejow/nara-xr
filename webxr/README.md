@@ -26,9 +26,9 @@ Pilih berkas materi sebelum masuk VR. Panel di headset menyediakan mikrofon, pap
 - Unggah PPTX, PPT, PDF, atau gambar maksimal 35 MB, sampai 60 slide. PDF mempertahankan desain. Pratinjau PPTX mendukung teks, gambar, bentuk dasar, dan tabel. PPT lama mengambil isi teks per slide. Aktifkan OCR di pengaturan sebelum mengimpor gambar jika diperlukan.
 - Mode otomatis memakai `gpt-6.1-sol` lewat AISUBS ketika server siap. Mode offline memakai rekaman dan naskah dari build. Opsi kunci pribadi menyimpannya hanya di browser pemilik. Mode AI mengirim konteks teks ke AISUBS melalui server aplikasi.
 - Pilih **Formal** atau **Santai di kelas** lewat **Pengaturan → Gaya bicara NPC**. Di VR, tombol gaya tersedia di panel saat bersiap dan saat presentasi. Pilihan ini memengaruhi dialog berikutnya yang disusun NPC, termasuk pertanyaan lanjutan dan masukan.
-- **Sumber suara NPC → Otomatis** memakai VoxCPM2 untuk naskah bawaan bahasa Indonesia dan Inggris. Pertanyaan pertama disampaikan dengan rasa ingin tahu, pertanyaan berikutnya lebih reflektif, dan masukan bernada suportif. Gaya Formal menekankan artikulasi dan tempo terukur. Gaya Santai di kelas memakai intonasi percakapan dan jeda pendek. [Kontrol suara VoxCPM2](https://voxcpm.readthedocs.io/en/latest/models/voxcpm2.html#controllable-generation)
-- Browser mentranskrip rekaman mikrofon di perangkat. Tinjau atau edit hasilnya sebelum dikirim. **Suara lokal** memakai rekaman sebelumnya, Piper, atau suara perangkat. Pengunduhan awal model Piper memerlukan internet. [Model Piper Indonesia Q8](https://huggingface.co/okasi/piper-indonesian-news-tts-onnx-q8)
-- Arah suara NPC menyesuaikan posisi dan pandangan pemain saat memakai rekaman, Piper, atau streaming suara. Jika NPC berada di luar pandangan, nama dan teksnya muncul di area pandang.
+- Setiap NPC punya satu suara Indonesia dan satu suara Inggris. Suara mengikuti ID avatar saat posisi duduk diacak. **Formal** dan **Santai di kelas** memakai identitas suara yang sama dengan cara bicara berbeda. **Rekaman NPC** dan **Otomatis** memakai rekaman VoxCPM2 yang sama untuk pertanyaan dan masukan bawaan.
+- **Otomatis** memakai VoxCPM2 untuk dialog baru jika server inferensi tersedia. VoxCPM2 menerima referensi suara karakter pada bahasa yang dipilih serta arahan intonasi berdasarkan gaya dan jenis dialog. Dialog AI tetap tampil sebagai teks jika suara yang cocok belum tersedia. [Kontrol suara VoxCPM2](https://voxcpm.readthedocs.io/en/latest/models/voxcpm2.html#controllable-generation)
+- Browser mentranskrip rekaman mikrofon di perangkat. Tinjau atau edit hasilnya sebelum dikirim. Arah suara NPC menyesuaikan posisi dan pandangan pemain. Jika NPC berada di luar pandangan, nama dan teksnya muncul di area pandang.
 - Materi, ruang, bahasa, durasi, topik, pilihan kamera, sumber suara, dan gaya bicara tersimpan di browser yang sama.
 
 ## Aset
@@ -66,11 +66,11 @@ Untuk menyintesis pertanyaan baru dengan VoxCPM2, jalankan server inferensi terp
 - **NARA_VOXCPM_URL** berisi alamat HTTPS server sampai endpoint `/v1/audio/speech` atau URL dasarnya.
 - **NARA_VOXCPM_API_KEY** berisi token Bearer yang diterima server inferensi.
 - **NARA_VOXCPM_MODEL** opsional jika server memakai alias untuk `openbmb/VoxCPM2`.
-- **NARA_VOXCPM_VOICES** opsional untuk menetapkan nama suara yang terdaftar di server per ID avatar, misalnya `{"Female_Adult_01":"nadia","Male_Adult_01":"raka"}`. Referensi suara terdaftar menjaga timbre saat bahasa, tempo, dan ekspresi berubah. Profil tanpa referensi memakai Voice Design berdasarkan karakter NPC.
+- **NARA_VOXCPM_VOICES** opsional untuk menetapkan nama suara terdaftar per avatar dan bahasa, misalnya `{"Female_Adult_01":{"id":"nadia-id","en":"nadia-en"}}`. Konfigurasi lama berupa satu nama masih berlaku untuk kedua bahasa. Secara default server memakai rekaman `feedback_id.ogg` atau `feedback_en.ogg` avatar dari situs NARA sebagai referensi suara.
 
-Server mengirim arahan ekspresi bersama teks dialog ke VoxCPM2. Browser memainkan streaming PCM 48 kHz dari tempat NPC duduk. Suara lokal digunakan untuk dialog baru jika layanan inferensi belum dikonfigurasi atau gagal sebelum NPC mulai bicara. Putar ulang untuk memakai suara lokal jika streaming terputus di tengah dialog. Pemutaran ulang dialog yang selesai memakai salinan audio dalam memori sesi. Fungsi suara memakai batas bersama 120 permintaan per hari WIB.
+Server mengirim arahan ekspresi bersama teks dialog ke VoxCPM2. Browser memainkan streaming PCM 48 kHz dari posisi NPC. Jika streaming gagal, dialog tetap dapat dibaca dan pemutaran ulang mencoba suara avatar yang sama. Pemutaran ulang dialog yang selesai memakai salinan audio dalam memori sesi. Fungsi suara memakai batas bersama 120 permintaan per hari WIB.
 
-Klip bawaan `public/media/voxcpm2/` memakai dua referensi suara sintetis VoxCPM2 yang sama untuk kedua bahasa. Arah ekspresi mengikuti pengaturan pada server. [Model VoxCPM2](https://huggingface.co/openbmb/VoxCPM2)
+Bank latihan memuat 360 klip VoxCPM2 untuk 30 avatar, dua bahasa, dua gaya bicara, dan tiga dialog per gaya. Rekaman latihan dan dialog live memakai referensi sintetis Supertonic 3 yang sama untuk setiap pasangan avatar dan bahasa. [Model Supertonic 3](https://huggingface.co/supertone-oss-archive/supertonic-3)
 
 ```powershell
 npm run build:netlify

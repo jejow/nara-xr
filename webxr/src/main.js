@@ -4,7 +4,8 @@ import { copy } from "./copy.js";
 import { loadSettings, saveSettings, readLocal, writeLocal, removeLocal, storeCredential, readCredential } from "./storage.js";
 import { sampleDeck, importDeck } from "./deck.js";
 import { PracticeSession } from "./session.js";
-import { audioUnlock, speak, stopVoice, updateVoicePosition, prepareVoice, prepareLine, Microphone } from "./speech.js";
+import { audioUnlock, speak, stopVoice, updateVoicePosition, prepareLine, Microphone } from "./speech.js";
+import { canStreamVoice } from "./voice-cast.js";
 
 const app = document.querySelector("#app");
 app.innerHTML = layout;
@@ -15,9 +16,9 @@ let deck = sampleDeck, pageIndex = 0, viewer, roster = [], profiles = [], import
 let ready = false, xrAvailable = false, recording = false, micPending = false;
 let localKey = "", keyResult = "", sessionMessage = "", roomMessage = "";
 let sharedAI = false, checkingAI = true;
-let cloudSpeechLanguages = [], configuredVox = false;
+let configuredVox = false;
 let microphoneState = "micIdle", microphonePercent = 0;
-let voiceState = "voiceStandby", audioSignature = "", audioRevision = 0;
+let voiceState = "voiceVoxRecorded", audioSignature = "";
 let playingVoice = "";
 let speaking = null, spokenLine = null, lastLine = null, voiceSerial = 0;
 let deckProgress = "", deckError = "", imageUrls = [];
@@ -30,8 +31,8 @@ const microphone = new Microphone(event => {
 
 const session = new PracticeSession({
   script: [], report: refresh, play: playLine, stop: interruptVoice,
-  prepare: (line, language) => {
-    if (settings.audio && settings.preloadVoice) prepareLine(line, language, settings.voiceSource === "auto");
+  prepare: line => {
+    if (settings.audio && settings.preloadVoice) prepareLine(line);
   },
   finish: () => writeLocal("lastPractice", { date: Date.now(), deck: deck.title, room: settings.room,
     time: settings.minutes * 60 - session.remaining, turns: session.turns, feedback: session.feedback }).catch(() => {})
@@ -79,8 +80,7 @@ function paintReadiness() {
   if ($("mode-text").textContent !== mode) $("mode-text").textContent = mode;
   if ($("voice-state").textContent !== voice) $("voice-state").textContent = voice;
   $("ai-badge").dataset.state = online ? "ready" : awaiting ? "loading" : "idle";
-  $("voice-badge").dataset.state = ["voiceVox", "voiceCloud", "voiceLocal", "voiceRecorded"].includes(voiceStatus) ? "ready" :
-    voiceStatus === "voiceWarm" ? "loading" : "idle";
+  $("voice-badge").dataset.state = settings.audio ? "ready" : "idle";
   $("service-state").textContent = labels[localKey ? "personalSource" : sharedAI ? "managedSource" :
     checkingAI ? "availableCheck" : "unavailableSource"];
 }
@@ -100,30 +100,15 @@ async function preloadMicrophone() {
 }
 
 function preloadAudio() {
-  const useAI = wantsAI();
   const autoVoice = settings.voiceSource === "auto";
-  const language = settings.language;
-  const remoteVoice = useAI && autoVoice && (configuredVox ? "voiceVox" : cloudSpeechLanguages.includes(language) && "voiceCloud");
-  const scriptedVoice = !useAI && (autoVoice && ["id", "en"].includes(language) ? "voiceVox" : settings.speechStyle === "casual" && "voiceRecorded");
-  const available = remoteVoice || scriptedVoice;
-  const signature = [language, useAI, settings.audio, settings.preloadVoice, available, ready].join(":");
+  voiceState = autoVoice && wantsAI() && configuredVox ? "voiceVox" : "voiceVoxRecorded";
+  paintReadiness();
+  const signature = [settings.preloadVoice, ready].join(":");
   if (signature === audioSignature) return;
   audioSignature = signature;
-  const revision = ++audioRevision;
-  voiceState = available || (settings.preloadVoice && settings.audio ? "voiceWarm" : "voiceStandby");
-  paintReadiness();
   if (!settings.preloadVoice || !ready) return;
-  setTimeout(async () => {
-    if (revision !== audioRevision || !ready) return;
-    preloadMicrophone();
-    if (scriptedVoice || !settings.audio) return;
-    try {
-      await prepareVoice(language, roster[0]?.profile);
-      if (!available && revision === audioRevision) voiceState = "voiceLocal";
-    } catch {
-      if (!available && revision === audioRevision) voiceState = "voiceStandby";
-    }
-    if (revision === audioRevision) paintReadiness();
+  setTimeout(() => {
+    if (signature === audioSignature && ready) preloadMicrophone();
   }, 170);
 }
 
@@ -131,7 +116,7 @@ function preloadScriptedVoices() {
   if (!settings.audio || !settings.preloadVoice) return;
   const preload = (key, person) => {
     const line = session.local(key, person.profile);
-    if (line.voice || (settings.voiceSource === "auto" && line.voxClip)) session.prepare(line, session.language);
+    session.prepare(line);
   };
   const [first, second] = session.picks;
   if (first) preload("question_1", first);
@@ -145,8 +130,6 @@ async function checkAI() {
       const availability = await response.json();
       sharedAI = availability.managed === true;
       configuredVox = availability.voxCpm === true;
-      cloudSpeechLanguages = Array.isArray(availability.elevenLabsLanguages) ? availability.elevenLabsLanguages :
-        availability.elevenLabs === true ? ["en"] : [];
     }
   } catch {}
   checkingAI = false;
@@ -356,20 +339,17 @@ async function playLine(line) {
   if (!settings.audio || !line?.text) { refresh(); return; }
   interruptVoice();
   const id = voiceSerial;
+  const allowCloud = settings.voiceSource === "auto";
+  const streaming = canStreamVoice(line, allowCloud);
+  sessionMessage = streaming ? t().voiceLoading : "";
   spokenLine = line;
   refresh();
   const position = viewer && line.seat != null ? () => viewer.voicePosition(line.seat) : undefined;
-  const heard = await speak(line, line.language || session.language, position, {
-    allowCloud: settings.voiceSource === "auto",
-    progress: () => {
-      if (id !== voiceSerial) return;
-      sessionMessage = t().voiceLoading;
-      paintMessages();
-    },
+  const heard = await speak(line, position, {
+    allowCloud,
     onStart: (source) => {
       if (id !== voiceSerial) return;
-      document.title = source === "cloud" ? "NARA | Studio Presentasi | elevenlabs.io" : "NARA | Studio Presentasi";
-      playingVoice = { vox: "voiceVox", cloud: "voiceCloud", recorded: "voiceRecorded", local: "voiceLocal" }[source];
+      playingVoice = { vox: "voiceVox", voxRecorded: "voiceVoxRecorded", recorded: "voiceRecorded" }[source];
       speaking = line.seat ?? null;
       sessionMessage = "";
       refresh();
@@ -379,7 +359,7 @@ async function playLine(line) {
   speaking = null;
   spokenLine = null;
   playingVoice = "";
-  sessionMessage = heard ? "" : t().voiceError;
+  sessionMessage = heard ? "" : t()[streaming || line.voice ? "voiceError" : "voiceCaption"];
   refresh();
 }
 
@@ -439,7 +419,6 @@ async function primary() {
       mode: settings.mode === "offline" ? "offline" : "live", secret: localKey, managed: sharedAI }, deck);
     if (settings.mode === "live" && !hasAI() && !checkingAI) session.notice = "key";
     preloadScriptedVoices();
-    if (settings.audio && settings.preloadVoice && session.canAskAI) prepareVoice(session.language, session.picks[0]?.profile).catch(() => {});
   } else if (session.phase === "presenting") {
     session.addNotes($("draft").value);
     $("draft").value = "";

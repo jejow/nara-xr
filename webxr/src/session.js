@@ -1,20 +1,7 @@
+import formalScript from "./formal-script.json" with { type: "json" };
+
 const linesIn = (text) => String(text || "").trim().replace(/\s+/g, " ");
 const cut = (text, limit) => linesIn(text).slice(0, limit);
-
-const formalScript = {
-  question_1: {
-    id: "Apa masalah utama yang ingin Anda tangani, dan siapa yang paling terdampak?",
-    en: "What is the main problem your proposal addresses, and who is most affected by it?"
-  },
-  question_2: {
-    id: "Indikator apa yang akan kelompok Anda gunakan untuk menilai keberhasilan usulan ini?",
-    en: "Which indicators would your group use to assess whether this proposal is successful?"
-  },
-  feedback: {
-    id: "Untuk memperjelas manfaat usulan tersebut, sertakan satu contoh yang menunjukkan dampaknya bagi pengguna.",
-    en: "To clarify the value of your proposal, provide an example that shows its impact on the people who would use it."
-  }
-};
 
 export class PracticeSession {
   constructor(options) {
@@ -96,11 +83,8 @@ export class PracticeSession {
     const language = this.language;
     const style = this.context?.speechStyle === "formal" ? "formal" : "casual";
     const formalText = style === "formal" ? formalScript[key]?.[language] : undefined;
-    const gender = profile?.gender;
-    const voxClip = ["id", "en"].includes(language) && formalScript[key] && ["female", "male"].includes(gender)
-      ? "/media/voxcpm2/" + (language === "en" ? "en-" : "") + style + "-" + gender + "-" + key + ".mp3" : undefined;
     const text = (formalText || entry?.[language] || "").replace("{name}", profile?.label || "");
-    return { text, profile, language, voxClip, voice: formalText ? undefined : key };
+    return { text, profile, language, voice: formalText ? "formal_" + key : key };
   }
 
   snapshot(kind, who) {
@@ -143,7 +127,7 @@ export class PracticeSession {
       if (controller.signal.aborted) return null;
       if (response.ok && typeof result.text === "string" && result.text.trim()) {
         const line = { text: cut(result.text, 600), profile: who?.profile, language: this.language, speech: result.speech };
-        this.prepare?.(line, this.language);
+        this.prepare?.(line);
         return line;
       }
       this.notice = ["key", "rate", "budget"].includes(result.error) ? result.error :

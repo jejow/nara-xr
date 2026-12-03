@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import catalog from "../public/media/AvatarCatalog.json" with { type: "json" };
 import { buildTurn, handleTurn, turnAvailability } from "../src/api.js";
 import { PracticeSession } from "../src/session.js";
 import { playStreamSpeech } from "../src/stream-speech.js";
+import { canStreamVoice, castRecording, castReference, voiceIdentity } from "../src/voice-cast.js";
 import { streamSpeech, authorizeSpeech } from "../netlify/speech.mjs";
-import { voxConfig, voxDirection } from "../netlify/voxcpm.mjs";
+import { voxConfig, voxDirection, voxSpeechRequest } from "../netlify/voxcpm.mjs";
 
 const language = "id";
 const text = "Indikator apa yang akan kelompok Anda gunakan?";
@@ -13,7 +16,8 @@ const speaker = { id: "Female_Adult_01", gender: "female", portrait: 0, label: "
 const vox = voxConfig({
   NARA_VOXCPM_URL: "https://voice.example/v1/",
   NARA_VOXCPM_API_KEY: "test-token",
-  NARA_VOXCPM_VOICES: '{"Female_Adult_01":"nadia","Male_Adult_01":"invalid/name"}'
+  NARA_VOXCPM_VOICES: '{"Female_Adult_01":{"id":"nadia-id","en":"nadia-en"},"Male_Adult_01":"invalid/name"}',
+  URL: "https://nara.example/"
 });
 const services = { vox };
 const post = (route, value) => new Request("https://nara.example" + route, {
@@ -32,33 +36,42 @@ test("uses the selected register for every generated turn and validates invalid 
   }
 });
 
-test("selects a VoxCPM2 recording for each language, speaking style, and line", async () => {
+test("each avatar has a distinct reference in each language and its own clips in both styles", async () => {
   const script = JSON.parse(await readFile(new URL("../public/media/OfflineScript.json", import.meta.url), "utf8")).lines;
   const session = new PracticeSession({ script });
+  const identities = new Set();
+  const referenceHashes = new Set();
   for (const language of ["id", "en"]) {
-    for (const speechStyle of ["formal", "casual"]) {
-      session.start(0, [], { language, speechStyle, minutes: 3 }, { pages: [{ text: "Materi" }] });
-      assert.equal(session.snapshot("question", { profile: speaker }).speechStyle, speechStyle);
-      for (const gender of ["female", "male"]) {
+    for (const profile of catalog.entries) {
+      const identity = voiceIdentity(profile, language);
+      assert.ok(identity);
+      identities.add(identity);
+      const reference = await readFile(new URL("../public" + castReference(profile, language), import.meta.url));
+      referenceHashes.add(createHash("sha256").update(reference).digest("hex"));
+      for (const speechStyle of ["formal", "casual"]) {
+        session.start(0, [], { language, speechStyle, minutes: 3 }, { pages: [{ text: "Materi" }] });
         for (const key of ["question_1", "question_2", "feedback"]) {
-          const line = session.local(key, { ...speaker, gender });
+          const line = session.local(key, profile);
           assert.equal(line.language, language);
-          assert.equal(line.voxClip.includes("/en-"), language === "en");
-          const bytes = await readFile(new URL("../public" + line.voxClip, import.meta.url));
+          assert.equal(line.voice, speechStyle === "formal" ? "formal_" + key : key);
+          const { path, source } = castRecording(line);
+          assert.equal(path, "/media/voxcpm2/" + profile.id + "/" + line.voice + "_" + language + ".ogg");
+          assert.equal(source, "voxRecorded");
+          const bytes = await readFile(new URL("../public" + path, import.meta.url));
+          assert.equal(bytes.toString("ascii", 0, 4), "OggS");
           assert.ok(bytes.length > 8000);
-          assert.equal(line.voice, speechStyle === "formal" ? undefined : key);
+          const moved = { ...line, seat: 19 };
+          assert.deepEqual(castRecording(moved), castRecording(line));
         }
       }
     }
-    const casual = session.local("question_1", speaker);
-    session.context.speechStyle = "formal";
-    assert.notEqual(session.local("question_1", speaker).text, casual.text);
   }
-  assert.equal(session.local("connection", speaker).voxClip, undefined);
+  assert.equal(identities.size, 60);
+  assert.equal(referenceHashes.size, 60);
 });
 
-test("changes delivery by dialogue role while using the named voice as the reference", () => {
-  const directions = ["question", "followup", "feedback"].map(kind => voxDirection("en", speaker, "casual", kind, true));
+test("changes delivery by dialogue role while preserving the per-language voice binding", () => {
+  const directions = ["question", "followup", "feedback"].map(kind => voxDirection("en", "casual", kind));
   for (const direction of directions) {
     assert.match(direction, /Speak natural, clearly articulated English/);
     assert.doesNotMatch(direction, /Young adult.*pitch/);
@@ -66,7 +79,24 @@ test("changes delivery by dialogue role while using the named voice as the refer
   assert.match(directions[0], /curious.*questioning/);
   assert.match(directions[1], /reflective.*pause/);
   assert.match(directions[2], /Encouraging.*Slow down/);
-  assert.match(voxDirection("id", speaker, "formal", "feedback", false), /Young adult woman.*pitch.*Indonesian.*composed/);
+  assert.match(voxDirection("id", "formal", "feedback"), /Indonesian.*composed/);
+  const npc = catalog.entries.find(profile => profile.id === "Male_Adult_02");
+  const keys = new Map();
+  for (const lang of ["id", "en"]) {
+    for (const style of ["casual", "formal"]) {
+      const { payload } = voxSpeechRequest(vox, text, lang, npc, style, "feedback");
+      assert.equal(payload.voice, "default");
+      assert.equal(payload.ref_audio, "https://nara.example/media/voices/Male_Adult_02/feedback_" + lang + ".ogg");
+      keys.set(lang, payload.ref_audio);
+    }
+    const { payload } = voxSpeechRequest(vox, text, lang, speaker, "formal", "question");
+    assert.equal(payload.voice, "nadia-" + lang);
+    assert.equal(payload.ref_audio, undefined);
+  }
+  assert.notEqual(keys.get("id"), keys.get("en"));
+  assert.equal(canStreamVoice({ profile: npc, language, speech: { provider: "vox", voice: speaker.id } }, true), false);
+  assert.equal(canStreamVoice({ profile: npc, language, speech: { voice: npc.id } }, true), false);
+  assert.equal(canStreamVoice({ profile: npc, language, speech: { provider: "vox", voice: npc.id } }, true), true);
 });
 
 test("requires a configured HTTPS inference server and a key", async () => {
@@ -90,6 +120,8 @@ test("signs the VoxCPM2 speaker, style, and dialogue role and streams 48 kHz PCM
   assert.equal(body.speech.style, "formal");
   assert.equal(body.speech.kind, "followup");
   assert.ok(!JSON.stringify(body).includes(vox.key));
+  assert.equal((await streamSpeech(post("/api/speech", { ...body, language: "en" }), services,
+    () => assert.fail("quota spent"))).status, 403);
   for (const update of [{ provider: "eleven" }, { style: "casual" }, { voice: "Male_Adult_01" }, { kind: "feedback" }, { kind: undefined }]) {
     const tampered = { ...body, speech: { ...body.speech, ...update } };
     assert.equal((await streamSpeech(post("/api/speech", tampered), services, () => assert.fail("quota spent"))).status, 403);
@@ -98,7 +130,7 @@ test("signs the VoxCPM2 speaker, style, and dialogue role and streams 48 kHz PCM
     const payload = JSON.parse(options.body);
     assert.equal(url, vox.url);
     assert.equal(options.headers.Authorization, "Bearer " + vox.key);
-    assert.equal(payload.voice, "nadia");
+    assert.equal(payload.voice, "nadia-id");
     assert.equal(payload.model, "openbmb/VoxCPM2");
     assert.match(payload.input, /^\(Speak natural Indonesian.*Thoughtful and focused/);
     assert.ok(payload.input.endsWith(")" + text));
