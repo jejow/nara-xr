@@ -67,6 +67,7 @@ export const layout = `
         <div class="room-list">
           <button class="room-option" type="button" data-room="university"><span class="room-icon" aria-hidden="true">▦</span><span><b data-copy="university"></b><small data-copy="universityDetail"></small></span><i aria-hidden="true"></i></button>
           <button class="room-option" type="button" data-room="if110"><span class="room-icon" aria-hidden="true">▥</span><span><b data-copy="if110"></b><small data-copy="if110Detail"></small></span><i aria-hidden="true"></i></button>
+          <button class="room-option" type="button" data-room="oxford"><span class="room-icon" aria-hidden="true">◠</span><span><b data-copy="oxford"></b><small data-copy="oxfordDetail"></small></span><i aria-hidden="true"></i></button>
         </div>
         <div class="form-row">
           <label><span data-copy="duration"></span><select id="minutes"><option value="1">1 min</option><option value="3">3 min</option><option value="5">5 min</option><option value="10">10 min</option></select></label>

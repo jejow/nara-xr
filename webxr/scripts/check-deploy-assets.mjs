@@ -1,9 +1,10 @@
 import { readFile, stat } from "node:fs/promises";
 
 const media = new URL("../public/media/", import.meta.url);
+const rooms = ["university", "if110", "oxford"];
 const required = [
   "AvatarCatalog.json", "OfflineScript.json", "SeatedMotion.bytes", "OverteMotion.bytes",
-  "rooms/university.glb", "rooms/university.json", "rooms/if110.glb", "rooms/if110.json",
+  ...rooms.flatMap(room => [`rooms/${room}.glb`, `rooms/${room}.json`]),
   "fonts/Inter-Regular.ttf", "fonts/Inter-Bold.ttf",
   "slides/slide_1.jpg", "slides/slide_2.jpg", "slides/slide_3.jpg"
 ];
@@ -21,7 +22,7 @@ try {
   }));
   const absent = missing.filter(Boolean);
   if (absent.length) throw new Error("Aset belum tersedia: " + absent.join(", "));
-  console.log(`Aset Netlify siap untuk 2 ruang dan ${avatars.length} avatar.`);
+  console.log(`Aset Netlify siap untuk ${rooms.length} ruang dan ${avatars.length} avatar.`);
 } catch (error) {
   console.error("Build Netlify memerlukan public/media. Ekspor aset NARA sesuai README.md.");
   console.error(error.message);

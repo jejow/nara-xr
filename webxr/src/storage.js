@@ -7,6 +7,7 @@ export function loadSettings() {
   try {
     const parsed = JSON.parse(localStorage.getItem(storageKey)) || {};
     const settings = { ...defaults, ...parsed };
+    if (!["university", "if110", "oxford"].includes(settings.room)) settings.room = defaults.room;
     // The earlier Netlify build saved its offline default with any settings change.
     if (settings.mode === "offline" && !Object.hasOwn(parsed, "preloadVoice")) settings.mode = defaults.mode;
     if (!["presenter", "screen", "overview"].includes(settings.view)) settings.view = defaults.view;

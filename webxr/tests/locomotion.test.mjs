@@ -52,3 +52,30 @@ for (const room of ["university", "if110"]) {
     }
   });
 }
+
+test("Oxford seats face the open center and leave a walkable aisle between the arcs", () => {
+  const { markers, seatYaw } = JSON.parse(readFileSync(new URL("../public/media/rooms/oxford.json", import.meta.url)));
+  const seatNames = Object.keys(markers).filter(name => name.startsWith("NaraAudienceSeat_")).sort();
+  const seats = seatNames.map(name => markers[name]);
+  const angles = seatNames.map(name => seatYaw[name]);
+  assert.equal(seatNames.length, 24);
+  assert.equal(seatNames.filter(name => name.startsWith("NaraAudienceSeat_A")).length, 10);
+  const towardCenter = new Vector3();
+  for (const [index, [x, , z]] of seats.entries()) {
+    towardCenter.set(-x, 0, -1.28 - z).normalize();
+    close(towardCenter.dot(new Vector3(0, 0, -1).applyQuaternion(facing(angles[index]))), 1);
+  }
+
+  const walk = new RoomWalk("oxford", seats, markers.NaraLectern, angles);
+  const presenter = new Vector3(...markers.NaraPresenter);
+  walk.move(presenter, new Vector3(0, 0, 12), vector);
+  close(vector.z, 4.29);
+  close(vector.y, presenter.y);
+  // A ray across the two seats flanking the rear aisle hits the row instead of passing through it.
+  const [, , outerRow] = markers.NaraAudienceSeat_B07;
+  walk.move(new Vector3(0, 1.65, outerRow), new Vector3(2, 0, 0), vector);
+  assert.ok(vector.x > .43 && vector.x < .74);
+  const [lecternX, , lecternZ] = markers.NaraLectern;
+  walk.move(new Vector3(lecternX, 1.65, lecternZ - 1), new Vector3(0, 0, 2), vector);
+  assert.ok(vector.z < lecternZ - .30);
+});

@@ -8,7 +8,7 @@ NARA adalah ruang latihan presentasi untuk laptop dan headset XR. Pilih topik, p
 
 ## Struktur folder
 
-- [`webxr/`](webxr/README.md) memuat versi browser dan panduan menjalankan latihan di laptop serta headset.
+- [`webxr/`](webxr/README.md) memuat versi browser untuk laptop dan headset, dengan Kelas Universitas, IF 110, dan Seminar Oxford.
 - `NARA/` memuat proyek yang dibuka di Unity Hub.
 - `assets/blender/` memuat model sumber Blender.
 - `docs/` memuat dokumentasi, gambar, dan video proyek.
@@ -45,6 +45,7 @@ Untuk mengemas ulang rilis Quest lokal dari hasil kompilasi yang tersimpan, jala
 ## Lanjutkan proyek
 
 - [HANDOFF.md](HANDOFF.md) memuat konteks sesi, keputusan pengguna, arsitektur, kontrol, alur build, dan status pengujian. File ini bisa diberikan langsung ke chat AI lain.
-- [Model Blender kelas universitas](assets/blender/NARA-Kelas-Presentasi.blend), [model Blender IF 110](assets/blender/NARA-IF-101.blend), dan [model sumber meja dan kursi](assets/blender/Meja-Kursi.blend) tersedia untuk penyuntingan.
+- Sumber ruang WebXR tersedia di Blender. [Kelas Universitas](assets/blender/NARA-Kelas-Presentasi.blend) · [IF 110](assets/blender/NARA-IF-110.blend) · [Seminar Oxford](assets/blender/NARA-Oxford-Seminar.blend)
+- [Model asal IF 101](assets/blender/NARA-IF-101.blend) dipakai sebagai dasar IF 110. [Model meja dan kursi tim](assets/blender/Meja-Kursi.blend) tersedia untuk penyuntingan.
 - [Sumber dan lisensi aset](docs/ASSETS.md) memuat sumber ruang, avatar, fon, audio, dan aset tim.
 - [Naskah dan suara karakter](docs/SUARA-KARAKTER.md) menjelaskan audio offline, penggantian suara, dan pengaturan relay live.

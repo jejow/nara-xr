@@ -66,11 +66,9 @@ export class Classroom {
     this.crowd = new T.Group();
     this.scene.add(this.room, this.crowd);
     this.scene.add(new T.HemisphereLight(0xdde8ff, 0xb39881, 1.91));
-    const main = new T.DirectionalLight(0xffefd8, 2.30);
-    main.position.set(-4, 7, -3);
-    const fill = new T.DirectionalLight(0xc3ddff, .82);
-    fill.position.set(3, 6, 3);
-    this.scene.add(main, fill);
+    this.keyLight = new T.DirectionalLight(0xffefd8, 2.30);
+    this.fillLight = new T.DirectionalLight(0xc3ddff, .82);
+    this.scene.add(this.keyLight, this.fillLight);
     this.slideCanvas = canvasForSlide();
     this.slideTexture = new T.CanvasTexture(this.slideCanvas);
     this.slideTexture.colorSpace = T.SRGBColorSpace;
@@ -142,10 +140,16 @@ export class Classroom {
     this.room.add(roomModel);
     this.data = data;
     this.roomKey = name;
+    this.scene.background.set(name === "oxford" ? "#cbddeb" : "#202331");
+    // The patterned windows in IF 110 sit on the opposite side of the presenter.
+    const windowSide = name === "if110" ? 1 : -1;
+    this.keyLight.position.set(windowSide * 4, 7, -3);
+    this.fillLight.position.set(windowSide * -3, 6, 3);
     const marks = data.markers;
     const seatNames = Object.keys(marks).filter(key => key.startsWith("NaraAudienceSeat_")).sort();
     const seats = seatNames.map(key => marks[key]);
-    this.walkable = new RoomWalk(name, seats, marks.NaraLectern);
+    const seatYaw = seatNames.map(key => data.seatYaw?.[key] || 0);
+    this.walkable = new RoomWalk(name, seats, marks.NaraLectern, seatYaw);
     const screenAt = v(marks.NaraScreen);
     const screenWidth = 2 * screenAt.distanceTo(v(marks.NaraScreenEdge));
     const screenDir = new T.Vector3(0, 0, Math.sign(seats[0][2] - screenAt.z));
@@ -166,7 +170,7 @@ export class Classroom {
         if (!profile) continue;
         try {
           const avatar = await this.model("/media/avatars/" + profile.id + ".glb");
-          if (id === this.loadId) this.audience.add(avatar, seats[index], profile, index);
+          if (id === this.loadId) this.audience.add(avatar, seats[index], profile, index, seatYaw[index]);
         } catch (error) { failed.push(profile.id); console.error(error); }
         if (id === this.loadId) progress(++loaded, seats.length);
       }

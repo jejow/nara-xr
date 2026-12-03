@@ -1,6 +1,6 @@
 import { MathUtils, Vector3 } from "three";
 
-// Floor limits and furniture footprints in meters match the two classroom exports.
+// Floor limits and furniture footprints in meters match the exported rooms.
 const layouts = {
   university: {
     bounds: [-3.94, 3.94, -3.91, 3.95],
@@ -10,15 +10,36 @@ const layouts = {
   },
   if110: {
     bounds: [-4.45, 4.30, -3.44, 3.50],
-    seat: [.28, .50, .31],
+    seat: [.34, .50, .31],
     fixtures: [
       [2.51, 4.41, -3.49, -1.19], // Raised platform
       [-4.43, -4.02, 2.41, 3.29], // Cabinet
       [-4.16, -3.79, -3.40, -3.10] // Speaker
     ]
+  },
+  oxford: {
+    bounds: [-5.05, 5.05, -4.45, 4.45],
+    seat: [.29, .49, .31],
+    fixtures: [
+      [-4.51, -2.33, 4.09, 4.45],
+      [2.33, 4.51, 4.09, 4.45],
+      [-5.05, -4.82, -3.55, -1.94],
+      [-5.05, -4.82, -.80, .80],
+      [-5.05, -4.82, 1.95, 3.56]
+    ]
   }
 };
 const playerRadius = .16;
+
+function seatBounds([x, , z], [halfWidth, front, back], yaw) {
+  const sine = Math.sin(yaw), cosine = Math.cos(yaw);
+  const length = (front + back) / 2;
+  const offset = (back - front) / 2;
+  const halfX = Math.abs(cosine) * halfWidth + Math.abs(sine) * length;
+  const halfZ = Math.abs(sine) * halfWidth + Math.abs(cosine) * length;
+  const cx = x + offset * sine, cz = z + offset * cosine;
+  return [cx - halfX, cx + halfX, cz - halfZ, cz + halfZ];
+}
 
 function limitAxis(from, offset, across, lower, upper, obstacles, xAxis) {
   if (!offset) return from;
@@ -36,11 +57,11 @@ function limitAxis(from, offset, across, lower, upper, obstacles, xAxis) {
 }
 
 export class RoomWalk {
-  constructor(room, seats, lectern) {
-    const { bounds, seat: [halfWidth, front, back], fixtures } = layouts[room];
+  constructor(room, seats, lectern, seatYaw = []) {
+    const { bounds, seat, fixtures } = layouts[room];
     const [left, right, frontWall, rearWall] = bounds;
     this.bounds = [left + playerRadius, right - playerRadius, frontWall + playerRadius, rearWall - playerRadius];
-    const obstacles = [...fixtures, ...seats.map(([x, , z]) => [x - halfWidth, x + halfWidth, z - front, z + back])];
+    const obstacles = [...fixtures, ...seats.map((point, index) => seatBounds(point, seat, seatYaw[index] || 0))];
     if (lectern) {
       const [x, , z] = lectern;
       obstacles.push([x - .40, x + .40, z - .27, z + .27]);

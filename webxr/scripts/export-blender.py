@@ -1,5 +1,6 @@
-"""Export the two authored NARA rooms and skinned Rocketbox avatars to GLB."""
+"""Export authored NARA rooms and skinned Rocketbox avatars to GLB."""
 import json
+import math
 from collections import defaultdict
 from pathlib import Path
 import sys
@@ -10,7 +11,11 @@ from mathutils import Vector
 ROOT = Path(__file__).resolve().parents[2]
 MEDIA = ROOT / "webxr/public/media"
 FINAL = ROOT / "NARA/Assets/FinalProject"
-ROOMS = {"university": "NARA-Kelas-Presentasi.blend", "if110": "NARA-IF-101.blend"}
+ROOMS = {
+    "university": "NARA-Kelas-Presentasi.blend",
+    "if110": "NARA-IF-110.blend",
+    "oxford": "NARA-Oxford-Seminar.blend",
+}
 EXPRESSIONS = ("EyeBlinkLeft", "EyeBlinkRight", "JawOpen", "MouthPucker", "MouthSmileLeft",
                "MouthSmileRight", "BrowInnerUp", "MouthFunnel", "MouthClose")
 
@@ -34,8 +39,15 @@ def room(name, filename):
     objects = list(scene.objects)
     markers = {o.name: web_vector(o.matrix_world.translation) for o in objects
                if o.type == "EMPTY" and o.name.startswith("Nara")}
-    if len([key for key in markers if key.startswith("NaraAudienceSeat_")]) != 24:
+    seats = [o for o in objects if o.type == "EMPTY" and o.name.startswith("NaraAudienceSeat_")]
+    if len(seats) != 24:
         raise RuntimeError(f"Invalid seat layout: {name}")
+    seat_yaws = {}
+    for seat in seats:
+        x, _, z = web_vector(seat.matrix_world.to_quaternion() @ Vector((0, 1, 0)))
+        yaw = round(math.atan2(-x, -z), 6)
+        if yaw:
+            seat_yaws[seat.name] = yaw
     cameras = {o.name: {"position": web_vector(o.matrix_world.translation),
                        "direction": web_vector(o.matrix_world.to_quaternion() @ Vector((0, 0, -1)))}
                for o in objects if o.type == "CAMERA"}
@@ -70,8 +82,11 @@ def room(name, filename):
             image.scale(round(width * factor), round(height * factor))
             image.pack()
     export(MEDIA / f"rooms/{name}.glb")
+    metadata = {"markers": markers, "cameras": cameras}
+    if seat_yaws:
+        metadata["seatYaw"] = seat_yaws
     (MEDIA / "rooms" / f"{name}.json").write_text(
-        json.dumps({"markers": markers, "cameras": cameras}, ensure_ascii=False), encoding="utf-8")
+        json.dumps(metadata, ensure_ascii=False), encoding="utf-8")
     print(f"EXPORTED ROOM {name} groups={len(merged)}", flush=True)
 
 
@@ -138,8 +153,8 @@ def actor(name):
 
 
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-if not args or "rooms" in args:
-    for key, filename in ROOMS.items():
+for key, filename in ROOMS.items():
+    if not args or "rooms" in args or key in args:
         room(key, filename)
 if not args or "avatars" in args:
     for entry in json.loads((FINAL / "Resources/Nara/AvatarCatalog.json").read_text(encoding="utf-8-sig"))["entries"]:

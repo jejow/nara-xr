@@ -58,7 +58,7 @@ function armRig(bone, prefix, pelvis) {
   };
 }
 
-function fitPerson(original, seat, profile, index) {
+function fitPerson(original, seat, profile, index, yaw) {
   const model = clone(original);
   const bones = new Map();
   const shapes = [];
@@ -108,9 +108,15 @@ function fitPerson(original, seat, profile, index) {
   model.position.add(seatAnchor);
   model.updateWorldMatrix(true, true);
   model.position.y += finite(.050 - feetHeight(), -.027, .041);
+  const turn = yaw ? new T.Quaternion().setFromAxisAngle(up, yaw) : null;
+  if (turn) {
+    model.position.applyQuaternion(turn);
+    model.quaternion.premultiply(turn);
+  }
   model.position.add(new T.Vector3(...seat));
   model.updateWorldMatrix(true, true);
   return { model, head, chest, shapes, arms, headRest: head.quaternion.clone(), chestRest: chest.quaternion.clone(),
+    turn, inverseTurn: turn?.clone().invert(), seatRight: turn && new T.Vector3(1, 0, 0).applyQuaternion(turn),
     seat, profile, index, seed: 1.3 + index * 2.439 + profile.portrait * .57, nextBlink: 1 + profile.portrait * .23, blinkAt: -2,
     raiseBlend: 0, raised: false, changed: 0, speakBlend: 0, posture };
 }
@@ -158,12 +164,15 @@ function sample(track, time) {
     T.MathUtils.lerp(track.values[a + i], track.values[a + track.width + i], frame - floor));
 }
 
-function expressiveRotation(joint, base, pitch, yaw, roll) {
+function expressiveRotation(person, joint, base, pitch, yaw, roll) {
   joint.quaternion.copy(base);
   const world = orientation(joint);
   const rotation = new T.Quaternion().setFromEuler(new T.Euler(pitch, yaw, roll, "YXZ"));
+  if (person.turn) rotation.premultiply(person.turn).multiply(person.inverseTurn);
   applyWorldRotation(joint, rotation.multiply(world));
 }
+
+const acrossSeat = (person, x, z) => person.seatRight ? x * person.seatRight.x + z * person.seatRight.z : x;
 
 function poseArm(person, arm, pose, index, strength, delta, desk, lifted) {
   for (let i = 0; i < 3; i++) [arm.upper, arm.elbow, arm.hand][i].quaternion.copy(arm.base[i]);
@@ -189,16 +198,22 @@ function poseArm(person, arm, pose, index, strength, delta, desk, lifted) {
     if (v(slot + 9).lengthSq() > .02) across.lerp(v(slot + 9).normalize(), .55 * weight);
   }
   // Keep the wrist outside the thorax when close to the torso, clear the tabletop, and damp frame-to-frame travel.
-  const targetX = origin.x + next.x;
+  const targetX = acrossSeat(person, origin.x - person.seat[0], origin.z - person.seat[2]) + next.x;
   if (next.z > -.17) {
-    const boundary = person.seat[0] + .146 * arm.sign;
+    const boundary = .146 * arm.sign;
     next.x += arm.sign * Math.max(0, (boundary - targetX) * arm.sign);
   }
   if (desk && next.z < -.15) next.y = Math.max(next.y, .801 - origin.y);
   const alpha = 1 - Math.exp(-(lifted ? 11 : 7) * delta);
   if (arm.last) arm.last.lerp(next, alpha);
   else arm.last = next.clone();
-  reach(arm, origin.add(arm.last), elbow);
+  const wrist = person.turn ? arm.last.clone().applyQuaternion(person.turn) : arm.last;
+  if (person.turn) {
+    elbow.applyQuaternion(person.turn);
+    dir.applyQuaternion(person.turn);
+    across.applyQuaternion(person.turn);
+  }
+  reach(arm, origin.add(wrist), elbow);
   palm(arm, dir, across);
 }
 
@@ -220,8 +235,8 @@ export class Audience {
     this.last = 0;
   }
 
-  add(model, seat, profile, index) {
-    const person = fitPerson(model, seat, profile, index);
+  add(model, seat, profile, index, yaw = 0) {
+    const person = fitPerson(model, seat, profile, index, yaw);
     this.group.add(person.model);
     this.people[index] = person;
     return person;
@@ -261,16 +276,18 @@ export class Audience {
       }
       const pose = sample(track, localTime);
       const tilt = Math.sin(time * .91 + seed) * .016 + person.posture * .105;
-      expressiveRotation(person.chest, person.chestRest, tilt + finite(pose[0] * radians, -.09, .09) * intensity,
+      expressiveRotation(person, person.chest, person.chestRest, tilt + finite(pose[0] * radians, -.09, .09) * intensity,
         finite(pose[1] * radians, -.12, .12) * intensity, person.posture * .075);
       person.arms.forEach((arm, i) => poseArm(person, arm, pose, i, intensity, delta, this.desk, raised || talking || (person.raiseTrack && elapsed < .8)));
       let glance = Math.sin(time * .51 + seed) * .11;
       if (state.speaking !== null && !talking) {
         const speaker = this.people[state.speaking];
-        if (speaker) glance = finite((speaker.seat[0] - person.seat[0]) * -.085, -.31, .31);
+        if (speaker) {
+          glance = finite(acrossSeat(person, speaker.seat[0] - person.seat[0], speaker.seat[2] - person.seat[2]) * -.085, -.31, .31);
+        }
       }
       const nod = Math.sin(time * 1.26 + seed) ** 11 * .10 * (talking ? .25 : 1);
-      expressiveRotation(person.head, person.headRest, -.045 + nod, glance, Math.sin(time * .6 + seed) * .024);
+      expressiveRotation(person, person.head, person.headRest, -.045 + nod, glance, Math.sin(time * .6 + seed) * .024);
       if (time >= person.nextBlink) {
         person.blinkAt = time;
         person.nextBlink = time + 2.6 + Math.abs(Math.sin(time + seed)) * 4.1;
