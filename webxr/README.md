@@ -23,7 +23,7 @@ Pilih berkas materi sebelum masuk VR. Panel di headset menyediakan mikrofon, pap
 
 - Unggah PPTX, PPT, PDF, atau gambar maksimal 35 MB, sampai 60 slide. PDF mempertahankan desain. Pratinjau PPTX mendukung teks, gambar, bentuk dasar, dan tabel. PPT lama mengambil isi teks per slide. Aktifkan OCR di pengaturan sebelum mengimpor gambar jika diperlukan.
 - Mode otomatis memakai `gpt-6.1-sol` lewat AISUBS ketika server siap. Mode offline memakai rekaman dan naskah dari build. Opsi kunci pribadi menyimpannya hanya di browser pemilik. Mode AI mengirim konteks teks ke AISUBS melalui server aplikasi.
-- Browser mentranskrip rekaman mikrofon di perangkat. Tinjau atau edit hasilnya sebelum dikirim. Di pengaturan **Sumber suara NPC**, pilih **Otomatis** untuk mencoba ElevenLabs atau **Suara lokal** untuk memakai suara perangkat atau Piper dengan pertanyaan AI yang sama. Pengunduhan awal model lokal memerlukan internet.
+- Browser mentranskrip rekaman mikrofon di perangkat. Tinjau atau edit hasilnya sebelum dikirim. Di pengaturan **Sumber suara NPC**, pilih **Otomatis** untuk mencoba ElevenLabs atau **Suara lokal** untuk memakai suara perangkat atau Piper dengan pertanyaan AI yang sama. Pengunduhan awal model lokal memerlukan internet. NARA memakai [model Piper Indonesia Q8](https://huggingface.co/okasi/piper-indonesian-news-tts-onnx-q8) yang lebih kecil, dengan model asli sebagai cadangan.
 - Materi, ruang, bahasa, durasi, topik, pilihan kamera, dan pilihan suara tersimpan di browser yang sama.
 
 ## Aset

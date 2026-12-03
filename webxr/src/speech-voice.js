@@ -3,24 +3,31 @@ import runtimeModule from "../node_modules/onnxruntime-web/dist/ort-wasm-simd-th
 import runtimeBinary from "../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm?url";
 
 const indonesianVoice = "id_ID-news_tts-medium";
-const indonesianModel = "id/id_ID/news_tts/medium/" + indonesianVoice + ".onnx";
-piper.PATH_MAP[indonesianVoice] = indonesianModel;
-const mirroredModel = piper.HF_BASE + "/" + indonesianModel;
-const officialModel = "https://huggingface.co/rhasspy/piper-voices/resolve/main/" + indonesianModel;
+const compactVoice = indonesianVoice + "-q8";
+const modelDir = "id/id_ID/news_tts/medium/";
+const modelSources = new Map();
+for (const [voice, directory] of [
+  [indonesianVoice, "https://huggingface.co/rhasspy/piper-voices/resolve/main/" + modelDir],
+  [compactVoice, "https://huggingface.co/okasi/piper-indonesian-news-tts-onnx-q8/resolve/2115c4b78e65fa224cb5aac1aad73f9e054a7f23/"]
+]) {
+  piper.PATH_MAP[voice] = modelDir + voice + ".onnx";
+  modelSources.set(piper.HF_BASE + "/" + piper.PATH_MAP[voice], directory + voice + ".onnx");
+}
 
-// Extend the package's voice catalog with the model hosted by Piper.
+// Both versions use Piper's Indonesian voice config, with separate model caches.
 const fetchModel = self.fetch.bind(self);
 self.fetch = (input, options) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-  if (url === mirroredModel) return fetchModel(officialModel, options);
-  if (url === mirroredModel + ".json") {
-    return fetchModel(officialModel + ".json", options).then(async response => {
-      if (!response.ok) return response;
-      const config = await response.json();
-      return Response.json({ ...config, speaker_id_map: config.speaker_id_map || {} });
-    });
-  }
-  return fetchModel(input, options);
+  const configFile = url.endsWith(".onnx.json");
+  const source = modelSources.get(configFile ? url.slice(0, -5) : url);
+  if (!source) return fetchModel(input, options);
+  const response = fetchModel(configFile ? source + ".json" : source, options);
+  if (!configFile) return response;
+  return response.then(async result => {
+    if (!result.ok) return result;
+    const config = await result.json();
+    return Response.json({ ...config, speaker_id_map: config.speaker_id_map || {} });
+  });
 };
 
 const wasmPaths = {
@@ -41,7 +48,8 @@ self.onmessage = ({ data: { id, text, voice, warm } }) => {
       };
       if (!session || currentVoice !== voice) {
         session = undefined;
-        session = await piper.TtsSession.create({ voiceId: voice, progress: report, wasmPaths });
+        const load = voiceId => piper.TtsSession.create({ voiceId, progress: report, wasmPaths });
+        session = voice === indonesianVoice ? await load(compactVoice).catch(() => load(voice)) : await load(voice);
         currentVoice = voice;
         primed = false;
       }

@@ -103,7 +103,7 @@ async function preloadMicrophone() {
 function preloadAudio() {
   const useAI = wantsAI();
   const useCloud = wantsCloudVoice();
-  const signature = [settings.language, useAI, settings.audio, settings.preloadVoice, useCloud].join(":");
+  const signature = [settings.language, useAI, settings.audio, settings.preloadVoice, useCloud, ready].join(":");
   if (signature === audioSignature) return;
   audioSignature = signature;
   const revision = ++audioRevision;
@@ -111,9 +111,9 @@ function preloadAudio() {
   voiceState = !useAI ? "voiceRecorded" : useCloud ? "voiceCloud" :
     settings.preloadVoice && settings.audio ? "voiceWarm" : "voiceStandby";
   paintReadiness();
-  if (!settings.preloadVoice) return;
+  if (!settings.preloadVoice || !ready) return;
   setTimeout(async () => {
-    if (revision !== audioRevision) return;
+    if (revision !== audioRevision || !ready) return;
     preloadMicrophone();
     if (!useAI || !settings.audio) return;
     try {
