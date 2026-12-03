@@ -1,0 +1,127 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { buildTurn, handleTurn, turnAvailability } from "../src/api.js";
+import { PracticeSession } from "../src/session.js";
+import { playStreamSpeech } from "../src/stream-speech.js";
+import { streamSpeech, authorizeSpeech } from "../netlify/speech.mjs";
+import { voxConfig } from "../netlify/voxcpm.mjs";
+
+const language = "id";
+const text = "Indikator apa yang akan kelompok Anda gunakan?";
+const speaker = { id: "Female_Adult_01", gender: "female", portrait: 0, label: "Nadia" };
+const vox = voxConfig({
+  NARA_VOXCPM_URL: "https://voice.example/v1/",
+  NARA_VOXCPM_API_KEY: "test-token",
+  NARA_VOXCPM_VOICES: '{"Female_Adult_01":"nadia","Male_Adult_01":"invalid/name"}'
+});
+const services = { vox };
+const post = (route, value) => new Request("https://nara.example" + route, {
+  method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(value)
+});
+
+test("uses the selected register for every generated turn and validates invalid settings", () => {
+  for (const kind of ["question", "followup", "feedback"]) {
+    const formal = buildTurn({ kind, language, speechStyle: "formal", slides: "Actual slide text" });
+    const casual = buildTurn({ kind, language, speechStyle: "casual", slides: "Actual slide text" });
+    assert.match(formal.messages[0].content, /"saya".*"Anda"/);
+    assert.match(casual.messages[0].content, /classmates while the lecturer is present/);
+    assert.equal(formal.messages[1].content, casual.messages[1].content);
+    const unknown = buildTurn({ kind, language, speechStyle: "custom injected style", slides: "Actual slide text" });
+    assert.deepEqual(unknown, casual);
+  }
+});
+
+test("selects the matching VoxCPM2 recording for both built-in Indonesian styles", async () => {
+  const script = JSON.parse(await readFile(new URL("../public/media/OfflineScript.json", import.meta.url), "utf8")).lines;
+  const session = new PracticeSession({ script });
+  for (const speechStyle of ["formal", "casual"]) {
+    session.start(0, [], { language, speechStyle, minutes: 3 }, { pages: [{ text: "Materi" }] });
+    assert.equal(session.snapshot("question", { profile: speaker }).speechStyle, speechStyle);
+    for (const gender of ["female", "male"]) {
+      for (const key of ["question_1", "question_2", "feedback"]) {
+        const line = session.local(key, { ...speaker, gender });
+        const bytes = await readFile(new URL("../public" + line.voxClip, import.meta.url));
+        assert.ok(bytes.length > 8000);
+        assert.equal(line.voice, speechStyle === "formal" ? undefined : key);
+      }
+    }
+  }
+  const casual = session.local("question_1", speaker);
+  session.context.speechStyle = "formal";
+  assert.notEqual(session.local("question_1", speaker).text, casual.text);
+  session.context.language = "en";
+  assert.equal(session.local("feedback", speaker).voxClip, undefined);
+});
+
+test("requires a configured HTTPS inference server and a key", async () => {
+  for (const url of ["http://voice.example", "https://voice.example/?redirect=1", "https://user@voice.example", "invalid"]) {
+    assert.equal(voxConfig({ NARA_VOXCPM_URL: url, NARA_VOXCPM_API_KEY: "test" }), null);
+  }
+  assert.equal(voxConfig({ NARA_VOXCPM_URL: "https://voice.example" }), null);
+  assert.equal(vox.url, "https://voice.example/v1/audio/speech");
+  assert.equal((await turnAvailability(undefined, [], true).json()).voxCpm, true);
+});
+
+test("signs the VoxCPM2 speaker and style and streams 48 kHz PCM", async () => {
+  const turn = await handleTurn(post("/api/turn", { kind: "question", language, speaker: speaker.id, speechStyle: "formal" }),
+    () => Response.json({ choices: [{ message: { content: JSON.stringify({ text }) } }] }), {
+      managedKey: "sk-" + "t".repeat(15),
+      speechGrant: (...args) => authorizeSpeech(services, ...args)
+    });
+  const body = { ...await turn.json(), language };
+  assert.equal(body.text, text);
+  assert.equal(body.speech.provider, "vox");
+  assert.equal(body.speech.style, "formal");
+  assert.ok(!JSON.stringify(body).includes(vox.key));
+  for (const update of [{ provider: "eleven" }, { style: "casual" }, { voice: "Male_Adult_01" }]) {
+    const tampered = { ...body, speech: { ...body.speech, ...update } };
+    assert.equal((await streamSpeech(post("/api/speech", tampered), services, () => assert.fail("quota spent"))).status, 403);
+  }
+  const response = await streamSpeech(post("/api/speech", body), services, () => true, (url, options) => {
+    const payload = JSON.parse(options.body);
+    assert.equal(url, vox.url);
+    assert.equal(options.headers.Authorization, "Bearer " + vox.key);
+    assert.equal(payload.voice, "nadia");
+    assert.equal(payload.model, "openbmb/VoxCPM2");
+    assert.match(payload.input, /^\(Speak natural Indonesian.*academic presentation/);
+    assert.ok(payload.input.endsWith(")" + text));
+    assert.equal(payload.response_format, "pcm");
+    assert.equal(payload.stream_format, "audio");
+    return new Response(Uint8Array.of(1, 2, 3, 4), { headers: { "Content-Type": "audio/pcm" } });
+  });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("X-Nara-Sample-Rate"), "48000");
+  assert.deepEqual(new Uint8Array(await response.arrayBuffer()), Uint8Array.of(1, 2, 3, 4));
+  const invalid = await streamSpeech(post("/api/speech", body), services, () => true, () => Response.json({ message: "wrong format" }));
+  assert.equal(invalid.status, 502);
+});
+
+test("plays and replays VoxCPM2 at the original rate across split PCM samples", async t => {
+  const line = { text, speech: { provider: "vox" } };
+  const requests = t.mock.method(globalThis, "fetch", async () => new Response(new ReadableStream({
+    start(stream) {
+      stream.enqueue(Uint8Array.of(0, 128, 0));
+      stream.enqueue(Uint8Array.of(64));
+      stream.close();
+    }
+  }), { headers: { "Content-Type": "application/octet-stream", "X-Nara-Sample-Rate": "48000" } }));
+  const decoded = [];
+  const audio = {
+    currentTime: 0,
+    createBuffer(channels, frames, rate) {
+      const samples = new Float32Array(frames);
+      decoded.push({ rate, samples });
+      assert.equal(channels, 1);
+      return { duration: frames / rate, getChannelData: () => samples };
+    },
+    createBufferSource() {
+      return { connect() {}, disconnect() {}, start() { setImmediate(() => this.onended?.()); } };
+    }
+  };
+  for (let replay = 0; replay < 2; replay++) {
+    assert.equal(await playStreamSpeech(line, language, audio, {}, new AbortController()), true);
+    assert.deepEqual(decoded.at(-1), { rate: 48000, samples: Float32Array.of(-1, .5) });
+  }
+  assert.equal(requests.mock.callCount(), 1);
+});

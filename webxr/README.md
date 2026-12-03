@@ -25,9 +25,10 @@ Pilih berkas materi sebelum masuk VR. Panel di headset menyediakan mikrofon, pap
 
 - Unggah PPTX, PPT, PDF, atau gambar maksimal 35 MB, sampai 60 slide. PDF mempertahankan desain. Pratinjau PPTX mendukung teks, gambar, bentuk dasar, dan tabel. PPT lama mengambil isi teks per slide. Aktifkan OCR di pengaturan sebelum mengimpor gambar jika diperlukan.
 - Mode otomatis memakai `gpt-6.1-sol` lewat AISUBS ketika server siap. Mode offline memakai rekaman dan naskah dari build. Opsi kunci pribadi menyimpannya hanya di browser pemilik. Mode AI mengirim konteks teks ke AISUBS melalui server aplikasi.
-- Browser mentranskrip rekaman mikrofon di perangkat. Tinjau atau edit hasilnya sebelum dikirim. Di pengaturan **Sumber suara NPC**, pilih **Otomatis** untuk mencoba ElevenLabs atau **Suara lokal** untuk memakai suara perangkat atau Piper dengan pertanyaan AI yang sama. Pengunduhan awal model lokal memerlukan internet. NARA memakai [model Piper Indonesia Q8](https://huggingface.co/okasi/piper-indonesian-news-tts-onnx-q8) yang lebih kecil, dengan model asli sebagai cadangan.
-- Arah suara NPC menyesuaikan posisi dan pandangan pemain saat memakai rekaman, Piper, atau ElevenLabs. Jika NPC berada di luar pandangan, nama dan teksnya muncul di area pandang.
-- Materi, ruang, bahasa, durasi, topik, pilihan kamera, dan pilihan suara tersimpan di browser yang sama.
+- Pilih **Formal** atau **Santai di kelas** lewat **Pengaturan → Gaya bicara NPC**. Di VR, tombol gaya tersedia di panel saat bersiap dan saat presentasi. Pilihan ini memengaruhi dialog berikutnya yang disusun NPC, termasuk pertanyaan lanjutan dan masukan.
+- Browser mentranskrip rekaman mikrofon di perangkat. Tinjau atau edit hasilnya sebelum dikirim. **Sumber suara NPC → Otomatis** mengutamakan VoxCPM2 jika server aktif. Dialog bawaan bahasa Indonesia sudah menyertakan 12 klip VoxCPM2 dengan dua suara sintetis untuk kedua gaya. Pilih **Suara lokal** untuk memakai rekaman lama, Piper, atau suara perangkat. Pengunduhan awal model Piper memerlukan internet. [Model Piper Indonesia Q8](https://huggingface.co/okasi/piper-indonesian-news-tts-onnx-q8)
+- Arah suara NPC menyesuaikan posisi dan pandangan pemain saat memakai rekaman, Piper, atau streaming suara. Jika NPC berada di luar pandangan, nama dan teksnya muncul di area pandang.
+- Materi, ruang, bahasa, durasi, topik, pilihan kamera, sumber suara, dan gaya bicara tersimpan di browser yang sama.
 
 ## Aset
 
@@ -48,12 +49,21 @@ Jalankan dari folder `webxr`. Netlify menyajikan `dist/client` dan menjalankan t
 
 Netlify Functions membaca kunci GPT dan ElevenLabs dari store privat Netlify Blobs bernama **nara-runtime** dengan nama **aisubs-key** dan **elevenlabs-key**. Keduanya juga menerima konfigurasi server melalui environment variable **NARA_AISUBS_API_KEY** dan **ELEVENLABS_API_KEY**.
 
-Atur Voice ID yang telah diuji dengan API akun di konfigurasi Netlify Production dan deploy ulang setelah mengubahnya.
+Untuk menyintesis pertanyaan baru dengan VoxCPM2, jalankan server inferensi terpisah dengan vLLM-Omni dan HTTPS. Atur variabel ini untuk Netlify Functions di Production lalu deploy ulang. [Panduan menjalankan VoxCPM2 di vLLM-Omni](https://github.com/vllm-project/vllm-omni/blob/main/recipes/OpenBMB/VoxCPM2.md)
+
+- **NARA_VOXCPM_URL** berisi alamat HTTPS server sampai endpoint `/v1/audio/speech` atau URL dasarnya.
+- **NARA_VOXCPM_API_KEY** berisi token Bearer yang diterima server inferensi.
+- **NARA_VOXCPM_MODEL** opsional jika server memakai alias untuk `openbmb/VoxCPM2`.
+- **NARA_VOXCPM_VOICES** opsional untuk menetapkan nama suara yang terdaftar di server per ID avatar, misalnya `{"Female_Adult_01":"nadia","Male_Adult_01":"raka"}`. Profil lain memakai voice design dari karakter dan gaya bicara. Untuk timbre yang konsisten pada semua dialog, gunakan suara terdaftar.
+
+Untuk cadangan ElevenLabs, masukkan Voice ID yang telah diuji dengan API akun di konfigurasi Netlify Production dan deploy ulang.
 
 - **ELEVENLABS_VOICE_IDS** berisi Voice ID bahasa Inggris yang dipisahkan koma. Untuk sepasang suara, tempatkan suara perempuan lalu laki-laki mengikuti urutan profil NPC.
 - **ELEVENLABS_INDONESIAN_VOICES** menerima JSON seperti {"female":["voiceNadia","voiceMaya"],"male":["voiceRaka"]} untuk Voice Design dalam bahasa Indonesia. Jika diperlukan, properti "avatars" dapat memetakan ID karakter langsung ke Voice ID, misalnya "avatars":{"Female_Adult_01":"voiceNadia"}. Penetapan suara mengikuti profil NPC meski tempat duduknya diacak. Saat profil belum punya suara Indonesia terkonfigurasi, dialog Indonesia dibacakan dengan suara lokal.
 
-Saat audio aktif, server mengirim teks dialog NPC ke ElevenLabs dengan pilihan suara dan bahasa. Browser memutar streaming PCM 24 kHz dari posisi penanya dan memakai suara lokal saat layanan gagal sebelum mulai bicara. Saat pemuatan otomatis aktif, suara lokal disiapkan di latar belakang. Putar ulang untuk memakai suara lokal jika streaming terputus di tengah dialog. Mode offline memakai rekaman proyek. Pemutaran ulang dialog ElevenLabs yang selesai memakai salinan audio dalam memori sesi. Fungsi suara memakai batas bersama 120 permintaan per hari WIB. Saat dialog ElevenLabs diputar, judul halaman mencantumkan elevenlabs.io untuk atribusi.
+Server mengirim teks dialog NPC ke VoxCPM2 jika terkonfigurasi, atau ke ElevenLabs untuk bahasa yang terkonfigurasi jika server VoxCPM2 belum tersedia. Browser memainkan streaming PCM 48 kHz dari VoxCPM2 atau 24 kHz dari ElevenLabs dari posisi penanya. Suara lokal disiapkan di latar belakang dan digunakan jika streaming gagal sebelum NPC mulai bicara. Putar ulang untuk memakai suara lokal jika streaming terputus di tengah dialog. Pemutaran ulang dialog cloud yang selesai memakai salinan audio dalam memori sesi. Fungsi suara memakai batas bersama 120 permintaan per hari WIB. Saat dialog ElevenLabs diputar, judul halaman mencantumkan elevenlabs.io untuk atribusi.
+
+Klip bawaan `public/media/voxcpm2/` dibuat dengan Voice Design OpenBMB dan memakai keluaran sintetis sebagai referensi suara. [Model VoxCPM2](https://huggingface.co/openbmb/VoxCPM2)
 
 ```powershell
 npm run build:netlify

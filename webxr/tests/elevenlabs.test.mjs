@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { handleTurn, turnAvailability } from "../src/api.js";
-import { authorizeSpeech, streamSpeech, voiceConfig } from "../netlify/elevenlabs.mjs";
+import { voiceConfig } from "../netlify/elevenlabs.mjs";
+import { authorizeSpeech as grant, streamSpeech as stream } from "../netlify/speech.mjs";
+
+const authorizeSpeech = (eleven, ...args) => grant({ eleven }, ...args);
+const streamSpeech = (request, eleven, ...args) => stream(request, { eleven }, ...args);
 
 const config = voiceConfig({
   ELEVENLABS_API_KEY: "unit-test",

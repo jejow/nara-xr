@@ -1,4 +1,4 @@
-import { playElevenSpeech } from "./eleven-speech.js";
+import { playStreamSpeech } from "./stream-speech.js";
 
 let context;
 let cancelPlayback;
@@ -224,12 +224,9 @@ function recording(path) {
   return recordedAudio.get(path);
 }
 
-export function prepareRecordings(picks, language) {
-  const [first, second] = picks;
-  if (first) recording(clipPath(first.profile, "question_1", language)).catch(() => {});
-  if (second) for (const key of ["question_2", "feedback"]) {
-    recording(clipPath(second.profile, key, language)).catch(() => {});
-  }
+function recordingPaths(line, language, allowCloud) {
+  const original = line.voice && line.profile && clipPath(line.profile, line.voice, language);
+  return [allowCloud && line.voxClip, original].filter(Boolean);
 }
 
 function voiceAudio(line, language, progress) {
@@ -247,7 +244,9 @@ function voiceAudio(line, language, progress) {
 }
 
 export function prepareLine(line, language, allowCloud = true) {
-  if ((!allowCloud || !line.speech) && line.text) voiceAudio(line, language).catch(() => {});
+  const [path] = recordingPaths(line, language, allowCloud);
+  if (path) recording(path).catch(() => {});
+  else if ((!allowCloud || !line.speech) && line.text) voiceAudio(line, language).catch(() => {});
 }
 
 export async function speak(line, language, getPosition, { allowCloud = true, progress, onStart } = {}) {
@@ -262,9 +261,9 @@ export async function speak(line, language, getPosition, { allowCloud = true, pr
       const output = voiceOutput(audio, getPosition);
       let started = false;
       try {
-        const heard = await playElevenSpeech(line, language, audio, output.input, controller, () => {
+        const heard = await playStreamSpeech(line, language, audio, output.input, controller, () => {
           started = true;
-          onStart?.("cloud");
+          onStart?.(line.speech.provider === "vox" ? "vox" : "cloud");
         });
         if (heard) return true;
       } catch {} finally {
@@ -277,10 +276,11 @@ export async function speak(line, language, getPosition, { allowCloud = true, pr
       if (started) return false;
     }
   }
-  if (line.voice && line.profile) {
-    const path = clipPath(line.profile, line.voice, language);
+  for (const path of recordingPaths(line, language, allowCloud)) {
+    if (turn !== generation) return false;
     try {
-      if (await sound(path, async () => (await recording(path)).slice(0), getPosition, turn, () => onStart?.("recorded"))) return true;
+      const source = path === line.voxClip ? "vox" : "recorded";
+      if (await sound(path, async () => (await recording(path)).slice(0), getPosition, turn, () => onStart?.(source))) return true;
     } catch {}
   }
   const startLocal = () => onStart?.("local");

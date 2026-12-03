@@ -1,5 +1,6 @@
 const storageKey = "nara.webxr.settings.v1";
-const defaults = { room: "university", language: "id", minutes: 3, mode: "auto", audio: true, voiceSource: "auto", preloadVoice: true, view: "presenter", topic: "", summary: "", quality: "balanced" };
+const defaults = { room: "university", language: "id", minutes: 3, mode: "auto", audio: true, voiceSource: "auto",
+  speechStyle: "casual", preloadVoice: true, view: "presenter", topic: "", summary: "", quality: "balanced" };
 let opened;
 
 export function loadSettings() {
@@ -11,6 +12,7 @@ export function loadSettings() {
     if (!["presenter", "screen", "overview"].includes(settings.view)) settings.view = defaults.view;
     if (!["auto", "offline", "live"].includes(settings.mode)) settings.mode = defaults.mode;
     if (!["auto", "local"].includes(settings.voiceSource)) settings.voiceSource = defaults.voiceSource;
+    if (!["formal", "casual"].includes(settings.speechStyle)) settings.speechStyle = defaults.speechStyle;
     return settings;
   } catch {
     return { ...defaults };

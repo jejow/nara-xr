@@ -115,6 +115,7 @@ export const layout = `
     </section>
     <section class="setting-group">
       <h3 data-copy="soundAndMic"></h3>
+      <label class="field"><span data-copy="speechStyle"></span><select id="speechStyle"><option value="formal" data-copy="speechFormal"></option><option value="casual" data-copy="speechCasual"></option></select></label>
       <label class="check"><input type="checkbox" id="audio"><span data-copy="audio"></span></label>
       <label class="field"><span data-copy="voiceSource"></span><select id="voiceSource"><option value="auto" data-copy="voiceAuto"></option><option value="local" data-copy="voiceLocal"></option></select></label>
       <label class="check"><input type="checkbox" id="preloadVoice"><span data-copy="preloadVoice"></span></label>

@@ -1,5 +1,5 @@
 import { getStore } from "@netlify/blobs";
-import { readVoiceConfig, streamSpeech } from "../elevenlabs.mjs";
+import { readSpeechConfig, streamSpeech } from "../speech.mjs";
 import { reserveDailyTurn } from "../quota.mjs";
 
 export const config = {
@@ -8,7 +8,7 @@ export const config = {
 };
 
 export default async function speech(request) {
-  const voice = request.method === "POST" ? await readVoiceConfig() : null;
-  return streamSpeech(request, voice, () =>
+  const services = request.method === "POST" ? await readSpeechConfig() : null;
+  return streamSpeech(request, services, () =>
     reserveDailyTurn(getStore({ name: "nara-shared-speech", consistency: "strong" })));
 }

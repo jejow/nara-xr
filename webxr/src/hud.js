@@ -117,6 +117,8 @@ export class HeadsetPanel {
       g.fillStyle = soft;
       g.font = "23px Inter, Arial";
       lines(g, escapeCut(v.help, 130), 535, 2).forEach((line, i) => g.fillText(line, 38, 366 + i * 25));
+    } else if (v.speechStyle) {
+      this.button(38, 348, 468, 48, t.speechStyle + " · " + v.speechStyle, "speech-style");
     }
     this.button(599, 348, 180, 48, v.audio ? t.mute : t.unmute, "audio-toggle");
     this.button(796, 348, 190, 48, t.recenter, "recenter");

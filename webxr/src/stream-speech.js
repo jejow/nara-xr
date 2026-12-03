@@ -1,10 +1,7 @@
-const sampleRate = 24000;
-const initialBytes = sampleRate * 2 * .12;
-const blockBytes = sampleRate * 2 * .04;
 const rendered = new WeakMap();
 
 // Fetch and play signed 16-bit mono PCM as it arrives. Network chunks can end mid-sample.
-export async function playElevenSpeech(line, language, audio, output, controller, onStart) {
+export async function playStreamSpeech(line, language, audio, output, controller, onStart) {
   const signal = controller.signal;
   const sources = new Set();
   let reader, drained;
@@ -23,12 +20,13 @@ export async function playElevenSpeech(line, language, audio, output, controller
   let nextTime = 0;
   try {
     const cached = rendered.get(line.speech);
-    const watch = () => {
+    const watch = (ms = 6000) => {
       clearTimeout(timer);
-      timer = setTimeout(() => controller.abort(), 6000);
+      timer = setTimeout(() => controller.abort(), ms);
     };
-    watch();
-    const response = cached ? new Response(cached) : await fetch("/api/speech", {
+    const vox = line.speech.provider === "vox";
+    watch(vox ? 12000 : 6000);
+    const response = cached ? new Response(cached.body) : await fetch("/api/speech", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text: line.text, language, speech: line.speech }), signal
     });
@@ -36,6 +34,14 @@ export async function playElevenSpeech(line, language, audio, output, controller
       await response.body?.cancel();
       return false;
     }
+    const expectedRate = vox ? 48000 : 24000;
+    const sampleRate = cached?.sampleRate ?? Number(response.headers.get("X-Nara-Sample-Rate") || expectedRate);
+    if (sampleRate !== expectedRate) {
+      await response.body.cancel();
+      return false;
+    }
+    const initialBytes = sampleRate * 2 * .12;
+    const blockBytes = sampleRate * 2 * .04;
     reader = response.body.getReader();
     const chunks = [];
     let pending = new Uint8Array(0);
@@ -79,7 +85,7 @@ export async function playElevenSpeech(line, language, audio, output, controller
     }
     if (!started || pending.length) return false;
     clearTimeout(timer);
-    if (!cached) rendered.set(line.speech, new Blob(chunks));
+    if (!cached) rendered.set(line.speech, { body: new Blob(chunks), sampleRate });
     if (sources.size) {
       timer = setTimeout(() => controller.abort(), (Math.max(0, nextTime - audio.currentTime) + 3) * 1000);
       await new Promise(resolve => { drained = resolve; });

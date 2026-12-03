@@ -1,6 +1,21 @@
 const linesIn = (text) => String(text || "").trim().replace(/\s+/g, " ");
 const cut = (text, limit) => linesIn(text).slice(0, limit);
 
+const formalScript = {
+  question_1: {
+    id: "Apa masalah utama yang ingin Anda tangani, dan siapa yang paling terdampak?",
+    en: "What is the main problem your proposal addresses, and who is most affected by it?"
+  },
+  question_2: {
+    id: "Indikator apa yang akan kelompok Anda gunakan untuk menilai keberhasilan usulan ini?",
+    en: "Which indicators would your group use to assess whether this proposal is successful?"
+  },
+  feedback: {
+    id: "Untuk memperjelas manfaat usulan tersebut, sertakan satu contoh yang menunjukkan dampaknya bagi pengguna.",
+    en: "To clarify the value of your proposal, provide an example that shows its impact on the people who would use it."
+  }
+};
+
 export class PracticeSession {
   constructor(options) {
     Object.assign(this, options);
@@ -79,7 +94,13 @@ export class PracticeSession {
   local(key, profile) {
     const entry = this.script.find(row => row.key === key);
     const language = this.language;
-    return { voice: key, text: (entry?.[language] || "").replace("{name}", profile?.label || ""), profile, language };
+    const style = this.context?.speechStyle === "formal" ? "formal" : "casual";
+    const formalText = style === "formal" ? formalScript[key]?.[language] : undefined;
+    const gender = profile?.gender;
+    const voxClip = language === "id" && formalScript[key] && ["female", "male"].includes(gender)
+      ? "/media/voxcpm2/" + style + "-" + gender + "-" + key + ".mp3" : undefined;
+    const text = (formalText || entry?.[language] || "").replace("{name}", profile?.label || "");
+    return { text, profile, language, voxClip, voice: formalText ? undefined : key };
   }
 
   snapshot(kind, who) {
@@ -92,6 +113,7 @@ export class PracticeSession {
     return {
       kind,
       language: this.language,
+      speechStyle: material.speechStyle,
       speaker: who?.profile?.id ?? who?.profile?.portrait,
       topic: cut(material.topic || this.deck.title, 120),
       summary: cut(material.summary, 1800),
