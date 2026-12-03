@@ -45,12 +45,11 @@ export class HeadsetPanel {
     this.keys = []; this.keyboard = false; this.upper = false; this.alternate = false; this.hover = null;
   }
 
-  place(camera) {
-    const forward = camera.getWorldDirection(new T.Vector3());
+  place(origin, orientation) {
+    const forward = new T.Vector3(0, 0, -1).applyQuaternion(orientation);
     forward.y = 0;
     if (forward.lengthSq() < .05) forward.set(0, 0, 1);
     forward.normalize();
-    const origin = camera.getWorldPosition(new T.Vector3());
     this.mesh.position.copy(origin).addScaledVector(forward, 1.65);
     this.mesh.position.y -= .46;
     this.mesh.lookAt(origin);

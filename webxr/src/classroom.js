@@ -2,6 +2,9 @@ import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { Audience, loadMotions } from "./audience.js";
 import { HeadsetPanel, dialogueTexture } from "./hud.js";
+import { RoomWalk, readThumbstick, walkingStep } from "./locomotion.js";
+
+const walkKeys = new Set(["KeyW", "KeyA", "KeyS", "KeyD"]);
 
 const v = (value) => new T.Vector3(...value);
 const fetchJSON = async (path) => {
@@ -31,10 +34,11 @@ function imageFrom(page) {
 }
 
 export class Classroom {
-  constructor(mount, desktopBubble, runAction) {
+  constructor(mount, desktopBubble, runAction, updateVoicePosition) {
     this.mount = mount;
     this.desktopBubble = desktopBubble;
     this.runAction = runAction;
+    this.updateVoicePosition = updateVoicePosition;
     this.assets = new Map();
     this.metadata = new Map();
     this.loader = new GLTFLoader();
@@ -75,6 +79,18 @@ export class Classroom {
     this.dialogue = dialogueTexture(this.scene);
     this.raycaster = new T.Raycaster();
     this.controllers = [this.setupController(0), this.setupController(1)];
+    this.walkKeys = new Set();
+    this.moveInput = new T.Vector2();
+    this.walkDelta = new T.Vector3();
+    this.walkTarget = new T.Vector3();
+    this.viewWorld = new T.Matrix4();
+    this.viewInverse = new T.Matrix4();
+    this.xrPoseMatrix = new T.Matrix4();
+    this.viewPosition = new T.Vector3();
+    this.viewOrientation = new T.Quaternion();
+    this.captionPosition = new T.Vector3();
+    this.captionInView = new T.Vector3();
+    this.voiceInView = new T.Vector3();
     this.startTime = performance.now();
     this.state = { speaking: null, raised: null, speakingSince: 0 };
     this.xrButtons = new WeakMap();
@@ -84,6 +100,8 @@ export class Classroom {
     this.resizeObserver.observe(mount);
     this.listenDesktop();
     this.renderer.xr.addEventListener("sessionstart", () => {
+      this.walkKeys.clear();
+      this.movementAt = undefined;
       this.positionPose("presenter", true);
       this.hud.mesh.visible = true;
       this.placePending = true;
@@ -91,9 +109,12 @@ export class Classroom {
       this.runAction("xrstart");
     });
     this.renderer.xr.addEventListener("sessionend", () => {
+      this.walkKeys.clear();
+      this.movementAt = undefined;
       this.hud.mesh.visible = false;
       this.placePending = false;
       this.positionPose(this.perspective || "presenter");
+      this.resize();
       this.runAction("xrend");
     });
     this.resize();
@@ -124,6 +145,7 @@ export class Classroom {
     const marks = data.markers;
     const seatNames = Object.keys(marks).filter(key => key.startsWith("NaraAudienceSeat_")).sort();
     const seats = seatNames.map(key => marks[key]);
+    this.walkable = new RoomWalk(name, seats, marks.NaraLectern);
     const screenAt = v(marks.NaraScreen);
     const screenWidth = 2 * screenAt.distanceTo(v(marks.NaraScreenEdge));
     const screenDir = new T.Vector3(0, 0, Math.sign(seats[0][2] - screenAt.z));
@@ -157,13 +179,13 @@ export class Classroom {
 
   positionPose(view, xr = false) {
     if (!xr) this.perspective = view;
-    if (!this.data) return;
+    if (!this.data || (!xr && this.renderer.xr.isPresenting)) return;
     const { NaraPresenter: station, NaraSightline: focus } = this.data.markers;
     const eye = v(station);
     const look = v(focus).sub(eye);
     const yaw = Math.atan2(-look.x, -look.z);
     if (xr) {
-      this.rig.position.set(eye.x, eye.y - 1.67, eye.z);
+      this.rig.position.set(eye.x, 0, eye.z);
       this.rig.rotation.set(0, yaw, 0);
       this.viewer.position.set(0, 0, 0);
       this.viewer.rotation.set(0, 0, 0, "YXZ");
@@ -177,6 +199,7 @@ export class Classroom {
     let target = v(focus);
     if (view === "overview" && source) {
       position = v(source.position);
+      if (this.roomKey === "university") position.x = 3.69;
       target = position.clone().add(v(source.direction));
     } else if (view === "screen") {
       const screen = v(this.data.markers.NaraScreen);
@@ -190,7 +213,7 @@ export class Classroom {
     this.basePitch = this.viewer.rotation.x;
     this.baseYaw = this.viewer.rotation.y;
     this.panX = this.panY = 0;
-    this.viewer.updateMatrixWorld(true);
+    this.updateViewPose();
   }
 
   listenDesktop() {
@@ -212,6 +235,58 @@ export class Classroom {
     const release = () => { pointer = null; node.classList.remove("dragging"); };
     node.addEventListener("pointerup", release);
     node.addEventListener("lostpointercapture", release);
+    addEventListener("keydown", event => {
+      if (!walkKeys.has(event.code) || this.renderer.xr.isPresenting || event.defaultPrevented ||
+          event.ctrlKey || event.altKey || event.metaKey || event.isComposing || this.editingDesktop()) return;
+      this.walkKeys.add(event.code);
+      event.preventDefault();
+    });
+    addEventListener("keyup", event => this.walkKeys.delete(event.code));
+    addEventListener("blur", () => this.walkKeys.clear());
+    document.addEventListener("focusin", () => { if (this.editingDesktop()) this.walkKeys.clear(); });
+    document.addEventListener("visibilitychange", () => { if (document.hidden) this.walkKeys.clear(); });
+  }
+
+  editingDesktop() {
+    return Boolean(document.activeElement?.closest("input, textarea, select, [contenteditable]") || document.querySelector("dialog[open]"));
+  }
+
+  updateViewPose(pose) {
+    if (pose) {
+      this.rig.updateWorldMatrix(true, false);
+      this.viewWorld.multiplyMatrices(this.rig.matrixWorld, this.xrPoseMatrix.fromArray(pose.transform.matrix));
+    } else {
+      this.viewer.updateWorldMatrix(true, false);
+      this.viewWorld.copy(this.viewer.matrixWorld);
+    }
+    this.viewPosition.setFromMatrixPosition(this.viewWorld);
+    this.viewOrientation.setFromRotationMatrix(this.viewWorld);
+    this.viewInverse.copy(this.viewWorld).invert();
+  }
+
+  walk(seconds, pose, session) {
+    if (this.loading || !this.walkable || seconds <= 0) return;
+    if (pose) {
+      if (session.visibilityState !== "visible") return;
+      readThumbstick(session.inputSources, this.moveInput);
+    } else {
+      if (!this.walkKeys.size) return;
+      if (this.editingDesktop()) { this.walkKeys.clear(); return; }
+      const down = key => Number(this.walkKeys.has(key));
+      this.moveInput.set(down("KeyD") - down("KeyA"), down("KeyS") - down("KeyW"));
+    }
+    const speed = pose ? 1.15 : 1.65;
+    const step = walkingStep(this.moveInput, this.viewOrientation, seconds * speed, pose ? .2 : 0, this.walkDelta);
+    if (!step.lengthSq()) return;
+    this.walkable.move(this.viewPosition, step, this.walkTarget);
+    step.subVectors(this.walkTarget, this.viewPosition);
+    if (!step.lengthSq()) return;
+    if (pose) {
+      this.rig.position.add(step);
+      this.hud.mesh.position.add(step);
+      this.hud.mesh.updateMatrixWorld(true);
+    } else this.viewer.position.add(step);
+    this.updateViewPose(pose);
   }
 
   setQuality(value) {
@@ -277,6 +352,7 @@ export class Classroom {
 
   point(controller) {
     if (!this.hud.mesh.visible || !controller.visible) return null;
+    controller.updateWorldMatrix(true, false);
     const rotation = new T.Matrix4().extractRotation(controller.matrixWorld);
     this.raycaster.ray.origin.setFromMatrixPosition(controller.matrixWorld);
     this.raycaster.ray.direction.set(0, 0, -1).applyMatrix4(rotation);
@@ -291,14 +367,13 @@ export class Classroom {
     catch (error) { await session.end().catch(() => {}); throw error; }
   }
 
-  panFor(index) {
-    const seat = this.audience?.people[index]?.seat;
-    return seat ? T.MathUtils.clamp((this.viewer.getWorldPosition(new T.Vector3()).x - seat[0]) / 4.9, -.79, .79) : 0;
+  voicePosition(index) {
+    const head = this.audience?.people[index]?.head;
+    return head?.getWorldPosition(this.voiceInView).applyMatrix4(this.viewInverse);
   }
 
-  controllerTick() {
-    const s = this.renderer.xr.getSession();
-    for (const source of s.inputSources) {
+  controllerTick(session) {
+    for (const source of session.inputSources) {
       const buttons = source.gamepad?.buttons;
       if (!buttons) continue;
       const was = this.xrButtons.get(source) || [false, false, false];
@@ -327,30 +402,42 @@ export class Classroom {
       bubble.hidden = true;
       return;
     }
-    const target = person.head.getWorldPosition(new T.Vector3()).add(new T.Vector3(0, .30, -.14));
+    const target = person.head.getWorldPosition(this.captionPosition);
+    target.y += .34;
+    const relative = this.captionInView.copy(target).applyMatrix4(this.viewInverse);
+    const depth = -relative.z;
     if (xr) {
-      const camera = this.renderer.xr.getCamera();
+      const { mesh } = this.dialogue;
+      const pinned = depth < .75 || Math.abs(relative.x) > depth * .54 || Math.abs(relative.y) > depth * .43;
       this.dialogue.set(person.profile.label, this.state.caption);
-      this.dialogue.mesh.visible = true;
-      this.dialogue.mesh.position.copy(target);
-      this.dialogue.mesh.lookAt(camera.getWorldPosition(new T.Vector3()));
+      mesh.visible = true;
+      mesh.material.depthTest = !pinned;
+      mesh.quaternion.copy(this.viewOrientation);
+      if (pinned) {
+        mesh.position.set(0, .42, -1.55).applyMatrix4(this.viewWorld);
+        mesh.scale.setScalar(.71);
+      } else {
+        mesh.position.copy(target);
+        mesh.scale.setScalar(T.MathUtils.clamp(depth / 2.8, .32, 1));
+      }
       bubble.hidden = true;
       return;
     }
     this.dialogue.mesh.visible = false;
-    const projected = target.project(this.viewer);
-    const inside = Math.abs(projected.x) < 1.17 && Math.abs(projected.y) < 1.2 && projected.z < 1 && projected.z > -1;
-    bubble.hidden = !inside;
-    if (!inside) return;
     if (bubble.dataset.caption !== this.state.caption || bubble.dataset.speaker !== person.profile.label) {
       bubble.querySelector("strong").textContent = person.profile.label;
       bubble.querySelector("span").textContent = this.state.caption;
       bubble.dataset.caption = this.state.caption;
       bubble.dataset.speaker = person.profile.label;
     }
+    const projected = relative.applyMatrix4(this.viewer.projectionMatrix);
+    const pinned = depth < .65 || Math.abs(projected.x) >= .94 || Math.abs(projected.y) >= .88;
+    bubble.dataset.placement = pinned ? "viewport" : "speaker";
+    bubble.hidden = false;
+    const { clientWidth: width, clientHeight: height } = this.mount;
     const half = bubble.offsetWidth / 2 + 10;
-    const horizontal = T.MathUtils.clamp((projected.x * .5 + .5) * this.mount.clientWidth, half, this.mount.clientWidth - half);
-    const vertical = T.MathUtils.clamp((.5 - projected.y * .5) * this.mount.clientHeight, bubble.offsetHeight + 62, this.mount.clientHeight - 64);
+    const horizontal = pinned ? width / 2 : T.MathUtils.clamp((projected.x * .5 + .5) * width, half, width - half);
+    const vertical = pinned ? height - 54 : T.MathUtils.clamp((.5 - projected.y * .5) * height, bubble.offsetHeight + 52, height - 54);
     bubble.style.transform = "translate(" + horizontal + "px," + vertical + "px) translate(-50%,-100%)";
   }
 
@@ -359,21 +446,33 @@ export class Classroom {
     const time = (raw - this.startTime) / 1000;
     const frameMs = this.loading ? 105 : this.software ? 70 : this.quality === "eco" ? 42 : 28;
     if (!xr && (raw - this.rendered < frameMs || document.hidden || !this.data)) return;
+    const seconds = T.MathUtils.clamp((raw - (this.movementAt ?? raw)) / 1000, 0, .09);
+    this.movementAt = raw;
+    let pose;
+    if (xr) {
+      const reference = this.renderer.xr.getReferenceSpace();
+      pose = reference && frame.getViewerPose(reference);
+      if (!pose) return;
+    }
+    this.updateViewPose(pose);
+    const session = xr ? this.renderer.xr.getSession() : null;
+    this.walk(seconds, pose, session);
+    if (xr) {
+      this.controllerTick(session);
+      if (this.placePending) {
+        this.hud.place(this.viewPosition, this.viewOrientation);
+        this.placePending = false;
+        this.hud.redraw();
+      }
+    }
     if (xr && this.software && raw - this.rendered < 72) {
-      this.controllerTick();
+      this.updateVoicePosition?.();
       return;
     }
     this.rendered = raw;
     if (!this.loading) this.audience?.update(time, this.state, xr ? .046 : .048);
     this.updateDialogue(xr);
+    this.updateVoicePosition?.();
     this.renderer.render(this.scene, this.viewer);
-    if (xr) {
-      if (this.placePending) {
-        this.hud.place(this.renderer.xr.getCamera());
-        this.placePending = false;
-        this.hud.redraw();
-      }
-      this.controllerTick();
-    }
   }
 }

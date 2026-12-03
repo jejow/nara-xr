@@ -2,6 +2,7 @@ import { playElevenSpeech } from "./eleven-speech.js";
 
 let context;
 let cancelPlayback;
+let syncVoicePosition;
 let generation = 0;
 let ttsWorker;
 let ttsBoot;
@@ -34,26 +35,50 @@ export function stopVoice() {
   cancel?.();
 }
 
-function voiceOutput(audio, pan) {
+export function updateVoicePosition() {
+  syncVoicePosition?.();
+}
+
+function voiceOutput(audio, getPosition) {
   const gain = audio.createGain();
   gain.gain.value = .85;
-  const stereo = audio.createStereoPanner?.();
-  if (stereo) {
-    stereo.pan.value = Math.max(-.85, Math.min(.85, pan || 0));
-    gain.connect(stereo).connect(audio.destination);
+  const position = getPosition?.();
+  const panner = position && audio.createPanner?.();
+  let update;
+  if (panner) {
+    // Keep the AudioListener at its default pose and move the NPC in listener coordinates.
+    panner.panningModel = "HRTF";
+    panner.refDistance = 1.45;
+    panner.rolloffFactor = .30;
+    panner.positionX.value = position.x;
+    panner.positionY.value = position.y;
+    panner.positionZ.value = position.z;
+    let { x, y, z } = position;
+    update = () => {
+      const point = getPosition();
+      if (!point || Math.abs(point.x - x) + Math.abs(point.y - y) + Math.abs(point.z - z) < .003) return;
+      ({ x, y, z } = point);
+      const now = audio.currentTime;
+      panner.positionX.setTargetAtTime(x, now, .025);
+      panner.positionY.setTargetAtTime(y, now, .025);
+      panner.positionZ.setTargetAtTime(z, now, .025);
+    };
+    syncVoicePosition = update;
+    gain.connect(panner).connect(audio.destination);
   } else gain.connect(audio.destination);
   return {
     input: gain,
     disconnect() {
+      if (syncVoicePosition === update) syncVoicePosition = undefined;
       gain.disconnect();
-      stereo?.disconnect();
+      panner?.disconnect();
     }
   };
 }
 
 const voiceRate = profile => Math.max(.9, Math.min(1.08, profile?.voiceRate || 1));
 
-async function sound(key, bufferProvider, pan, turn, onStart, rate = 1) {
+async function sound(key, bufferProvider, getPosition, turn, onStart, rate = 1) {
   const audio = audioUnlock();
   if (!audio || turn !== generation) return false;
   let decoded = key && audioCache.get(key);
@@ -67,7 +92,7 @@ async function sound(key, bufferProvider, pan, turn, onStart, rate = 1) {
   if (turn !== generation || audio.state === "closed") return false;
   return new Promise(resolve => {
     const source = audio.createBufferSource();
-    const output = voiceOutput(audio, pan);
+    const output = voiceOutput(audio, getPosition);
     source.buffer = decoded;
     source.playbackRate.value = rate;
     source.connect(output.input);
@@ -172,12 +197,7 @@ function synthesize(text, voice, progress, warm = false) {
   }));
 }
 
-function hasBrowserVoice(language) {
-  return webVoiceList.some(voice => voice.localService && voice.lang.toLowerCase().startsWith(language));
-}
-
 export function prepareVoice(language, profile, progress) {
-  if (hasBrowserVoice(language)) return Promise.resolve();
   const voice = piperVoiceId(language, profile);
   if (modelWarm?.voice === voice) return modelWarm.promise;
   const promise = synthesize("", voice, progress, true).catch(error => {
@@ -227,10 +247,10 @@ function voiceAudio(line, language, progress) {
 }
 
 export function prepareLine(line, language, allowCloud = true) {
-  if ((!allowCloud || !line.speech) && line.text && !hasBrowserVoice(language)) voiceAudio(line, language).catch(() => {});
+  if ((!allowCloud || !line.speech) && line.text) voiceAudio(line, language).catch(() => {});
 }
 
-export async function speak(line, language, pan, { allowCloud = true, progress, onStart } = {}) {
+export async function speak(line, language, getPosition, { allowCloud = true, progress, onStart } = {}) {
   stopVoice();
   const turn = generation;
   if (allowCloud && line.speech && typeof line.speech === "object" && !failedCloudLines.has(line.speech)) {
@@ -239,7 +259,7 @@ export async function speak(line, language, pan, { allowCloud = true, progress, 
       const controller = new AbortController();
       const cancel = () => controller.abort();
       cancelPlayback = cancel;
-      const output = voiceOutput(audio, pan);
+      const output = voiceOutput(audio, getPosition);
       let started = false;
       try {
         const heard = await playElevenSpeech(line, language, audio, output.input, controller, () => {
@@ -260,19 +280,19 @@ export async function speak(line, language, pan, { allowCloud = true, progress, 
   if (line.voice && line.profile) {
     const path = clipPath(line.profile, line.voice, language);
     try {
-      if (await sound(path, async () => (await recording(path)).slice(0), pan, turn, () => onStart?.("recorded"))) return true;
+      if (await sound(path, async () => (await recording(path)).slice(0), getPosition, turn, () => onStart?.("recorded"))) return true;
     } catch {}
   }
   const startLocal = () => onStart?.("local");
-  if (await browserVoice(line.text, language, line.profile, turn, startLocal)) return true;
   if (turn !== generation) return false;
+  if (!audioUnlock()) return browserVoice(line.text, language, line.profile, turn, startLocal);
   try {
     progress?.();
     const voice = await voiceAudio(line, language, progress);
-    return await sound(null, () => voice.arrayBuffer(), pan, turn, startLocal, voiceRate(line.profile));
-  } catch {
-    return false;
-  }
+    if (await sound(null, () => voice.arrayBuffer(), getPosition, turn, startLocal, voiceRate(line.profile))) return true;
+  } catch {}
+  // Native speech synthesis cannot be connected to the AudioContext.
+  return browserVoice(line.text, language, line.profile, turn, startLocal);
 }
 
 export class Microphone {

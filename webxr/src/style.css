@@ -93,6 +93,7 @@ h2{font-size:16px;line-height:1.27;letter-spacing:-.024em;font-weight:800}
 @keyframes rotate{to{transform:rotate(360deg)}}
 .line-bubble{position:absolute;top:0;left:0;z-index:4;width:max-content;max-width:min(300px,82%);padding:10px 13px;border-radius:11px;background:#191a27ed;border:1px solid #a89cfb;pointer-events:none;box-shadow:0 6px 24px #0004}
 .line-bubble::after{content:"";width:8px;height:8px;position:absolute;top:100%;left:calc(50% - 4px);transform:translateY(-4px) rotate(45deg);background:#191a27;border-right:1px solid #a89cfb;border-bottom:1px solid #a89cfb}
+.line-bubble[data-placement="viewport"]::after{display:none}
 .line-bubble strong{display:block;font-size:11px;color:var(--accent);margin-bottom:3px}
 .line-bubble span{font-size:12px;line-height:1.45;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;overflow-wrap:anywhere}
 

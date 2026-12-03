@@ -4,6 +4,8 @@ NARA berjalan di browser sebagai ruang latihan presentasi 3D dengan model Blende
 
 ## Laptop
 
+Gunakan **WASD** untuk berjalan mengikuti arah pandang, seret pratinjau untuk menoleh, dan pakai **← / →** untuk mengganti slide.
+
 Buka `Start-WebXR.cmd` atau jalankan dari folder ini dengan Node.js 22.12 atau lebih baru.
 
 ```powershell
@@ -15,7 +17,7 @@ npm run dev
 
 ## Headset
 
-Buka URL HTTPS di browser headset, pilih kelas dan materi, lalu tekan **Masuk VR**. Arahkan controller ke panel dan tekan trigger untuk memilih. A memilih aksi utama, B atau Y maju slide, X mundur. Grip menyalakan atau menghentikan mikrofon. Tekan thumbstick untuk memusatkan panel.
+Buka URL HTTPS di browser headset, pilih kelas dan materi, lalu tekan **Masuk VR**. Gunakan thumbstick kiri untuk berjalan mengikuti arah pandang. Arahkan controller ke panel dan tekan trigger untuk memilih. A memilih aksi utama, B atau Y maju slide, X mundur. Grip menyalakan atau menghentikan mikrofon. Tekan thumbstick untuk memusatkan panel.
 
 Pilih berkas materi sebelum masuk VR. Panel di headset menyediakan mikrofon, papan ketik, kontrol suara, dan tombol untuk memusatkan panel.
 
@@ -24,6 +26,7 @@ Pilih berkas materi sebelum masuk VR. Panel di headset menyediakan mikrofon, pap
 - Unggah PPTX, PPT, PDF, atau gambar maksimal 35 MB, sampai 60 slide. PDF mempertahankan desain. Pratinjau PPTX mendukung teks, gambar, bentuk dasar, dan tabel. PPT lama mengambil isi teks per slide. Aktifkan OCR di pengaturan sebelum mengimpor gambar jika diperlukan.
 - Mode otomatis memakai `gpt-6.1-sol` lewat AISUBS ketika server siap. Mode offline memakai rekaman dan naskah dari build. Opsi kunci pribadi menyimpannya hanya di browser pemilik. Mode AI mengirim konteks teks ke AISUBS melalui server aplikasi.
 - Browser mentranskrip rekaman mikrofon di perangkat. Tinjau atau edit hasilnya sebelum dikirim. Di pengaturan **Sumber suara NPC**, pilih **Otomatis** untuk mencoba ElevenLabs atau **Suara lokal** untuk memakai suara perangkat atau Piper dengan pertanyaan AI yang sama. Pengunduhan awal model lokal memerlukan internet. NARA memakai [model Piper Indonesia Q8](https://huggingface.co/okasi/piper-indonesian-news-tts-onnx-q8) yang lebih kecil, dengan model asli sebagai cadangan.
+- Arah suara NPC menyesuaikan posisi dan pandangan pemain saat memakai rekaman, Piper, atau ElevenLabs. Jika NPC berada di luar pandangan, nama dan teksnya muncul di area pandang.
 - Materi, ruang, bahasa, durasi, topik, pilihan kamera, dan pilihan suara tersimpan di browser yang sama.
 
 ## Aset

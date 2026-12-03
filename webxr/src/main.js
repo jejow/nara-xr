@@ -4,7 +4,7 @@ import { copy } from "./copy.js";
 import { loadSettings, saveSettings, readLocal, writeLocal, removeLocal, storeCredential, readCredential } from "./storage.js";
 import { sampleDeck, importDeck } from "./deck.js";
 import { PracticeSession } from "./session.js";
-import { audioUnlock, speak, stopVoice, prepareVoice, prepareLine, prepareRecordings, Microphone } from "./speech.js";
+import { audioUnlock, speak, stopVoice, updateVoicePosition, prepareVoice, prepareLine, prepareRecordings, Microphone } from "./speech.js";
 
 const app = document.querySelector("#app");
 app.innerHTML = layout;
@@ -175,7 +175,8 @@ function phaseView() {
   const detail = who ? (settings.language === "id" ? who + " ingin bertanya." : who + " has a question.") : {
     setup: labels.readyDetail, presenting: labels.presentingDetail, thinking: labels.thinkingDetail, done: session.feedback?.text || ""
   }[phase] || "";
-  const line = session.caption || spokenLine;
+  const feedback = phase === "done" && session.feedback;
+  const line = spokenLine || session.caption || (feedback && { ...feedback, seat: session.picks.at(-1)?.seat });
   return {
     room: labels[settings.room], title: labels[phase], detail, caption: line?.text, line,
     primary: ready ? primary : "", canType: presenting || answering, canPause: presenting, canSkip: answering,
@@ -321,7 +322,7 @@ async function loadRoom() {
 let rendererBoot;
 function bootRenderer() {
   return rendererBoot ??= import("./classroom.js").then(({ Classroom }) => {
-    viewer = new Classroom($("viewport"), $("bubble"), action);
+    viewer = new Classroom($("viewport"), $("bubble"), action, updateVoicePosition);
     viewer.setQuality(settings.quality);
     viewer.positionPose(settings.view);
     viewer.setSlide(deck.pages[pageIndex]);
@@ -343,7 +344,8 @@ async function playLine(line) {
   const id = voiceSerial;
   spokenLine = line;
   refresh();
-  const heard = await speak(line, line.language || session.language, viewer?.panFor(line.seat), {
+  const position = viewer && line.seat != null ? () => viewer.voicePosition(line.seat) : undefined;
+  const heard = await speak(line, line.language || session.language, position, {
     allowCloud: settings.voiceSource === "auto",
     progress: () => {
       if (id !== voiceSerial) return;
