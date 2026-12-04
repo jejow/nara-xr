@@ -351,6 +351,9 @@ export class Classroom {
   perform(action, xr) {
     if (action === "exit" && xr) return this.renderer.xr.getSession()?.end();
     if (action === "recenter" && xr) { this.placePending = true; return; }
+    if (xr && this.hud.view?.review && (action === "prev" || action === "next")) {
+      return this.hud.press("review-" + action);
+    }
     this.runAction(action);
   }
 

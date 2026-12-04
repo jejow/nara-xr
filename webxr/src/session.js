@@ -1,10 +1,28 @@
+import { turnDeadline } from "./api.js";
+
 const linesIn = (text) => String(text || "").trim().replace(/\s+/g, " ");
 const cut = (text, limit) => linesIn(text).slice(0, limit);
+
+function excerpts(rows, budget, lead, perRow) {
+  let remaining = budget;
+  return rows.map((row, index) => {
+    const allowance = index === 0 ? lead : Math.min(perRow, Math.floor(remaining / (rows.length - index)));
+    const text = cut(row.text, Math.min(allowance, remaining));
+    remaining -= text.length;
+    return { ...row, text };
+  }).filter(row => row.text);
+}
+
+function sampleNotes(notes) {
+  if (notes.length <= 24) return notes;
+  const step = (notes.length - 1) / 23;
+  return Array.from({ length: 24 }, (_, index) => notes[Math.round(index * step)]);
+}
 
 export class PracticeSession {
   constructor(options) {
     Object.assign(this, options);
-    this.estimates = { text: 7000, voice: 5000 };
+    this.estimates = { text: 7000, feedback: 22000, voice: 5000 };
     this.reset();
   }
 
@@ -14,6 +32,7 @@ export class PracticeSession {
     this.notes = [];
     this.turns = [];
     this.seen = new Set();
+    this.activePage = 0;
     this.picks = [];
     this.round = 0;
     this.remaining = 0;
@@ -26,7 +45,10 @@ export class PracticeSession {
   }
 
   recordPage(index) {
-    if (this.phase === "presenting") this.seen.add(index);
+    if (this.phase === "presenting") {
+      this.activePage = index;
+      this.seen.add(index);
+    }
   }
 
   start(index, roster, options, deck) {
@@ -37,7 +59,7 @@ export class PracticeSession {
     this.picks = roster.slice(0, 2);
     this.remaining = options.minutes * 60;
     this.deadline = performance.now() + this.remaining * 1000;
-    this.seen.add(index);
+    this.recordPage(index);
   }
 
   tick() {
@@ -57,8 +79,7 @@ export class PracticeSession {
   addNotes(value) {
     const text = cut(value, 1900);
     if (this.phase === "presenting" && text) {
-      this.notes.push(text);
-      if (this.notes.length > 18) this.notes.shift();
+      this.notes.push({ slide: this.activePage + 1, text });
       return true;
     }
     return false;
@@ -77,11 +98,16 @@ export class PracticeSession {
 
   snapshot(kind, who) {
     const material = this.context;
-    const seen = Array.from(this.seen);
-    const contents = (seen.length ? seen : this.deck.pages.map((_, index) => index)).map(index => cut(this.deck.pages[index]?.text, 1000));
-    if (!contents.some(Boolean)) {
-      contents.push(...this.deck.pages.map(page => cut(page.text, 370)));
-    }
+    const final = kind === "feedback";
+    const order = new Set([this.activePage, ...Array.from(this.seen).reverse(), ...this.deck.pages.keys()]);
+    const slideRows = Array.from(order, index => ({
+      slide: index + 1, shown: this.seen.has(index), text: linesIn(this.deck.pages[index]?.text)
+    })).filter(row => row.text);
+    const notes = final ? sampleNotes(this.notes) : this.notes.slice(-12);
+    const questions = this.turns.map(turn => cut(turn.line?.text, 600));
+    const answerBudget = (final ? 5000 : 3200) - questions.reduce((total, question) => total + question.length, 0);
+    const answered = this.turns.filter(turn => turn.answer).length;
+    const perAnswer = Math.min(1900, Math.floor(answerBudget / Math.max(1, answered)));
     return {
       kind,
       language: this.language,
@@ -89,9 +115,12 @@ export class PracticeSession {
       speaker: who?.profile?.id ?? who?.profile?.portrait,
       topic: cut(material.topic || this.deck.title, 120),
       summary: cut(material.summary, 1800),
-      slides: cut(contents.filter(Boolean).join(" · "), 4200),
-      presentation: cut(this.notes.join(" "), 3600),
-      conversation: cut(this.turns.map(turn => (turn.line?.text || "") + "\n" + (turn.answer || "")).join("\n"), 3200),
+      currentSlide: this.activePage + 1,
+      slides: excerpts(slideRows, final ? 5400 : 4200, 1100, 930),
+      presentation: excerpts(notes.slice().reverse(), final ? 5000 : 3600, 1900, final ? 1900 : 1200).reverse(),
+      conversation: this.turns.map((turn, index) => ({
+        question: questions[index], answer: cut(turn.answer, perAnswer) || null
+      })),
       perspective: who?.profile?.label || ""
     };
   }
@@ -99,7 +128,8 @@ export class PracticeSession {
   waitStatus(includeVoice = false) {
     if (!this.waiting) return null;
     const { stage, kind, since } = this.waiting;
-    const remaining = this.estimates[stage] - (performance.now() - since);
+    const estimate = stage === "text" && kind === "feedback" ? this.estimates.feedback : this.estimates[stage];
+    const remaining = estimate - (performance.now() - since);
     const extra = stage === "text" && includeVoice ? this.estimates.voice : 0;
     return { stage, kind, seconds: Math.max(0, Math.ceil((remaining + extra) / 1000)) };
   }
@@ -116,20 +146,21 @@ export class PracticeSession {
       const response = await fetch("/api/turn", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(this.snapshot(kind, who)),
-        signal: AbortSignal.any([signal, AbortSignal.timeout(18000)])
+        signal: AbortSignal.any([signal, AbortSignal.timeout(turnDeadline(kind) + 2500)])
       });
       const result = await response.json();
       if (signal.aborted) return null;
       if (response.ok && typeof result.text === "string" && result.text.trim()) {
-        this.observe("text", since);
-        const line = { text: cut(result.text, 600), profile: who.profile, language, speech: result.speech };
+        this.observe(kind === "feedback" ? "feedback" : "text", since);
+        const line = { text: cut(result.text, 600), profile: who.profile, language, speech: result.speech,
+          ...(kind === "feedback" && { review: result.review }) };
         const audio = this.prepare?.(line, signal);
         this.waiting = null;
         const voiceReady = audio && this.trackAudio(audio, kind, signal);
         this.report();
         return { line, voiceReady };
       }
-      this.notice = ["rate", "budget", "timeout"].includes(result.error) ? result.error :
+      this.notice = ["rate", "budget", "timeout", "review"].includes(result.error) ? result.error :
         response.status === 429 ? "rate" : "provider";
     } catch (error) {
       if (signal.aborted) return null;

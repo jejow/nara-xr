@@ -160,7 +160,7 @@ function phaseView() {
   const wait = dialogueWait();
   return {
     room: labels[settings.room], title: phase === "thinking" && session.floorKind === "feedback" ? labels.feedback : labels[phase],
-    detail, wait, caption: line?.text, line,
+    detail, wait, caption: line?.text, line, review: feedback?.review,
     primary: ready ? primary : "", canType: presenting || answering, canPause: presenting, canSkip: answering || retrying,
     skipLabel: labels[retrying ? "finishPractice" : "skip"],
     canReplay: settings.audio && canStreamVoice(lastLine) && (answering || phase === "done"), micActive: recording, busy: recording || micPending,
@@ -217,9 +217,40 @@ function refresh() {
   $("prev").disabled = pageIndex === 0;
   $("next").disabled = pageIndex === deck.pages.length - 1;
   paintMessages();
+  renderReview(view.review);
   renderHistory();
   viewer?.setDialogue({ raised: ["invite", "thinking"].includes(phase) ? session.floor?.seat : null,
     speaking, speaker: view.line?.seat ?? null, caption: view.line?.text || (phase === "invite" ? view.detail : "") }, view);
+}
+
+function renderReview(review) {
+  $("presentation-review").hidden = !review;
+  if (!review) {
+    if ($("review-body").firstChild) $("review-body").replaceChildren();
+    return;
+  }
+  const labels = t();
+  const sections = [];
+  const element = (tag, value, className) => {
+    const node = document.createElement(tag);
+    if (value) node.textContent = value;
+    if (className) node.className = className;
+    return node;
+  };
+  if (review.strengths.length) {
+    const strengths = element("ul");
+    strengths.append(...review.strengths.map(item => element("li", item)));
+    sections.push(element("h4", labels.reviewStrengths), strengths);
+  }
+  const improvements = element("ol", null, "review-improvements");
+  improvements.append(...review.improvements.map(({ title, evidence, action }) => {
+    const item = element("li");
+    item.append(element("h5", title), element("p", evidence, "review-evidence"), element("p", action));
+    return item;
+  }));
+  sections.push(element("h4", labels.reviewImprovements), improvements);
+  if (review.nextPractice) sections.push(element("h4", labels.reviewPractice), element("p", review.nextPractice));
+  $("review-body").replaceChildren(...sections);
 }
 
 function renderHistory() {

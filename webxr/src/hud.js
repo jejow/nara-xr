@@ -11,7 +11,7 @@ function panel(g, x, y, w, h, radius, fill, stroke) {
   if (stroke) { g.strokeStyle = stroke; g.lineWidth = 2; g.stroke(); }
 }
 
-function lines(g, value, width, max) {
+function lines(g, value, width, max = Infinity) {
   const result = [];
   let line = "";
   for (const word of value.split(/\s+/)) {
@@ -21,6 +21,24 @@ function lines(g, value, width, max) {
   }
   if (line) result.push(line);
   return result.length > max ? [...result.slice(0, max - 1), result[max - 1].slice(0, -1) + "…"] : result;
+}
+
+function reviewPages(g, view) {
+  const t = view.labels;
+  const review = view.review;
+  const sections = [[t.reviewSummary, [view.caption]]];
+  if (review.strengths.length) sections.push([t.reviewStrengths, review.strengths]);
+  for (const item of review.improvements) sections.push([item.title, [item.evidence, item.action]]);
+  if (review.nextPractice) sections.push([t.reviewPractice, [review.nextPractice]]);
+
+  const pages = [];
+  for (const [title, paragraphs] of sections) {
+    const body = paragraphs.filter(Boolean).flatMap((paragraph, index) => [
+      ...(index ? [""] : []), ...lines(g, paragraph, 944)
+    ]);
+    for (let start = 0; start < body.length; start += 6) pages.push({ title, body: body.slice(start, start + 6) });
+  }
+  return pages;
 }
 
 function canvas(w, h) {
@@ -43,6 +61,7 @@ export class HeadsetPanel {
     this.width = node.width; this.height = node.height;
     this.g = g; this.texture = texture; this.input = input;
     this.keys = []; this.keyboard = false; this.upper = false; this.alternate = false; this.hover = null;
+    this.reviewPage = 0;
   }
 
   place(origin, orientation) {
@@ -58,6 +77,7 @@ export class HeadsetPanel {
 
   setView(view) {
     if (!view.canType) this.keyboard = false;
+    if (view.review !== this.view?.review) this.reviewPage = 0;
     this.view = view;
     if (this.mesh.visible) this.draw();
   }
@@ -76,6 +96,34 @@ export class HeadsetPanel {
     this.keys.push({ x, y, w, h, action });
   }
 
+  drawReview(view) {
+    const g = this.g, t = view.labels;
+    g.font = "30px Inter, Arial";
+    const pages = reviewPages(g, view);
+    if (!pages.length) return;
+    this.reviewPage = Math.min(this.reviewPage, pages.length - 1);
+    const page = pages[this.reviewPage];
+    g.textAlign = "right";
+    g.fillStyle = soft;
+    g.font = "bold 27px Inter, Arial";
+    g.fillText(t.reviewTitle + "  " + (this.reviewPage + 1) + "/" + pages.length, 986, 52, 375);
+    g.textAlign = "left";
+    g.fillStyle = ink;
+    g.font = "bold 37px Inter, Arial";
+    g.fillText(page.title, 38, 118, 944);
+    g.fillStyle = muted;
+    g.font = "30px Inter, Arial";
+    page.body.forEach((line, index) => g.fillText(line, 38, 174 + index * 35, 944));
+
+    if (this.reviewPage > 0) this.button(38, 408, 210, 73, t.back, "review-prev");
+    if (this.reviewPage + 1 < pages.length) this.button(264, 408, 210, 73, t.next, "review-next");
+    if (view.canReplay) this.button(490, 408, 238, 73, t.replay, "replay");
+    this.button(744, 408, 242, 73, view.audio ? t.mute : t.unmute, "audio-toggle");
+    this.button(38, 500, 210, 72, t.exit, "exit");
+    this.button(264, 500, 210, 72, t.recenter, "recenter");
+    this.button(682, 500, 304, 72, view.primary, "primary", true);
+  }
+
   draw() {
     const v = this.view, g = this.g;
     if (!v) return;
@@ -88,6 +136,11 @@ export class HeadsetPanel {
     g.fillStyle = soft;
     g.font = "bold 27px Inter, Arial";
     g.fillText("NARA  /  " + v.room.toUpperCase(), 38, 52, 602);
+    if (v.review) {
+      this.drawReview(v);
+      this.texture.needsUpdate = true;
+      return;
+    }
     g.fillStyle = ink;
     g.textAlign = "right";
     g.fillText(v.clock + "   ·   " + v.slide, 986, 52);
@@ -151,6 +204,8 @@ export class HeadsetPanel {
     if (action === "keyboard") this.keyboard = !this.keyboard;
     else if (action === "caps") this.upper = !this.upper;
     else if (action === "symbols") this.alternate = !this.alternate;
+    else if (action === "review-prev") this.reviewPage = Math.max(0, this.reviewPage - 1);
+    else if (action === "review-next") this.reviewPage++;
     else {
       if (action === "send") this.keyboard = false;
       this.input(action);

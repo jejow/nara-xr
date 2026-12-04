@@ -94,6 +94,10 @@ export const layout = `
           <button class="button alt" id="replay" type="button" data-copy="replay" hidden></button>
           <button class="button alt" id="skip" type="button" data-copy="skip" hidden></button>
         </div>
+        <section class="review-panel" id="presentation-review" aria-labelledby="review-title" hidden>
+          <h3 id="review-title" data-copy="reviewTitle"></h3>
+          <div id="review-body"></div>
+        </section>
         <button class="button primary" id="primary" type="button"></button>
         <ol class="history" id="history" hidden></ol>
       </section>

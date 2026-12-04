@@ -5,6 +5,8 @@ import { setImmediate as nextTask } from "node:timers/promises";
 import test from "node:test";
 import catalog from "../public/media/AvatarCatalog.json" with { type: "json" };
 import { buildTurn, handleTurn, turnAvailability } from "../src/api.js";
+import { copy } from "../src/copy.js";
+import { HeadsetPanel } from "../src/hud.js";
 import { PracticeSession } from "../src/session.js";
 import { playStreamSpeech, prepareStreamSpeech } from "../src/stream-speech.js";
 import { canStreamVoice, castReference, voiceIdentity } from "../src/voice-cast.js";
@@ -14,6 +16,12 @@ import { voxConfig, voxDirection, voxSpeechRequest } from "../netlify/voxcpm.mjs
 const language = "id";
 const text = "Indikator apa yang akan kelompok Anda gunakan?";
 const speaker = { id: "Female_Adult_01", gender: "female", portrait: 0, label: "Nadia" };
+const finalReview = {
+  strengths: ["Slide 1 menjelaskan tujuan mengukur kursi yang terpakai."],
+  improvements: [{ title: "Perjelas pengukuran", evidence: "Penjelasan belum menyebut durasi observasi.",
+    action: "Tambahkan periode pengukuran dan siapa yang melakukan hitungan manual." }],
+  nextPractice: "Latih penjelasan metode dengan satu contoh perhitungan."
+};
 const vox = voxConfig({
   NARA_VOXCPM_URL: "https://voice.example/v1/",
   NARA_VOXCPM_API_KEY: "test-token",
@@ -259,4 +267,110 @@ test("offers a live retry when a question fails without inserting a scripted tur
   await session.retry();
   assert.equal(session.phase, "answer");
   assert.equal(played[0].text, text);
+});
+
+test("prioritizes the slide and the explanation the presenter actually gave", () => {
+  const pages = Array.from({ length: 60 }, (_, index) => ({ text: `Isi slide ${index + 1}. ` + "Struktur materi. ".repeat(120) }));
+  const { session } = rehearsal();
+  session.start(0, [{ profile: speaker, seat: 7 }], { language, minutes: 3 }, { pages });
+  session.addNotes("Tujuannya mengurangi kursi yang dicatat dua kali oleh sensor.");
+  session.recordPage(59);
+  session.addNotes("Yang saya maksud akurasi adalah selisih dari hitungan manual.");
+  const snapshot = session.snapshot("question", { profile: speaker });
+  assert.equal(snapshot.currentSlide, 60);
+  assert.deepEqual(snapshot.slides.slice(0, 2).map(item => [item.slide, item.shown]), [[60, true], [1, true]]);
+  assert.equal(snapshot.slides.find(item => item.slide === 2).shown, false);
+  assert.deepEqual(snapshot.presentation.map(item => item.slide), [1, 60]);
+  assert.match(snapshot.presentation.at(-1).text, /selisih dari hitungan manual/);
+
+  const request = buildTurn(snapshot);
+  assert.match(request.messages[0].content, /clarity, sequence, rationale, evidence/);
+  assert.match(request.messages[0].content, /save evaluation and recommendations for the final feedback/);
+  const context = JSON.parse(request.messages[1].content);
+  assert.deepEqual(context.playerExplanation, snapshot.presentation);
+  assert.equal(context.slideExcerpts[0].slide, 60);
+});
+
+test("returns written coaching only for final feedback and authorizes only the spoken summary", async () => {
+  const said = "Tujuannya sudah jelas. Sebutkan juga periode pengukuran.";
+  const input = { kind: "feedback", language, speaker: speaker.id,
+    conversation: [{ question: text, answer: "Kami membandingkan sensor dengan hitungan manual." }] };
+  const managedKey = "sk-" + "t".repeat(15);
+  const options = { managedKey, speechGrant: (...args) => {
+    assert.equal(args[0], said);
+    return authorizeSpeech(vox, ...args);
+  } };
+  const completion = (url, request) => {
+    const body = JSON.parse(request.body);
+    assert.match(body.messages[0].content, /Do not infer delivery traits/);
+    assert.match(body.messages[1].content, /hitungan manual/);
+    assert.ok(body.max_tokens > 1000);
+    return Response.json({ choices: [{ message: { content: JSON.stringify({ text: said, review: finalReview }) } }] });
+  };
+  const result = await (await handleTurn(post("/api/turn", input), completion, options)).json();
+  assert.equal(result.text, said);
+  assert.deepEqual(result.review, finalReview);
+  assert.equal(result.speech.kind, "feedback");
+
+  const question = await handleTurn(post("/api/turn", { ...input, kind: "question" }), () =>
+    Response.json({ choices: [{ message: { content: JSON.stringify({ text, review: finalReview }) } }] }), { managedKey });
+  assert.deepEqual(await question.json(), { text });
+  const incomplete = await handleTurn(post("/api/turn", input), () =>
+    Response.json({ choices: [{ message: { content: JSON.stringify({ text: said }) } }] }), options);
+  assert.equal(incomplete.status, 502);
+  assert.deepEqual(await incomplete.json(), { error: "review" });
+});
+
+test("builds final coaching from the explanation and completed questions and answers", async t => {
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    const body = JSON.parse(options.body);
+    requests.push(body);
+    return Response.json(body.kind === "feedback" ? { text: "Latihan selesai dengan saran.", review: finalReview } : { text });
+  });
+  const { session } = rehearsal();
+  const second = { ...speaker, id: "Male_Adult_02", label: "Pembicara kedua" };
+  session.start(0, [{ profile: speaker, seat: 7 }, { profile: second, seat: 8 }], { language, minutes: 3 },
+    { pages: [{ text: "Tujuan pengukuran" }, { text: "Metode hitungan manual" }] });
+  session.addNotes("Kami menguji sensor dengan hitungan manual.");
+  session.recordPage(1);
+  session.invite();
+  await session.reveal();
+  assert.equal(session.feedback, null);
+  session.answer("Kami membandingkan hasilnya pada jam ramai di perpustakaan.");
+  await session.reveal();
+  session.answer("Data hari Senin.");
+  await session.reveal();
+  assert.deepEqual(requests.map(item => item.kind), ["question", "followup", "question"]);
+  session.answer("Hitungan diamati langsung.");
+  await nextTask();
+  assert.equal(session.phase, "done");
+  assert.deepEqual(session.feedback.review, finalReview);
+  const final = requests.at(-1);
+  assert.equal(final.kind, "feedback");
+  assert.equal(final.conversation.length, 3);
+  assert.equal(final.conversation.at(-1).answer, "Hitungan diamati langsung.");
+  assert.equal(final.presentation[0].slide, 1);
+  assert.match(final.presentation[0].text, /menguji sensor/);
+});
+
+test("paginates the detailed report on the headset without dropping its final section", () => {
+  const displayed = new Set();
+  const panel = Object.assign(Object.create(HeadsetPanel.prototype), {
+    width: 1024, height: 608, reviewPage: 0, mesh: { visible: true }, texture: {},
+    g: { beginPath() {}, roundRect() {}, fill() {}, stroke() {}, clearRect() {},
+      fillText: value => displayed.add(value), measureText: value => ({ width: value.length * 15 }) },
+    input: () => assert.fail("navigating the report should not change presentation slides")
+  });
+  panel.setView({ room: "Kelas", caption: "Ringkasan singkat.", review: finalReview, labels: copy.id, primary: "Latihan lagi" });
+  assert.ok(displayed.has(copy.id.reviewSummary));
+  let pages = 1;
+  while (panel.keys.some(item => item.action === "review-next") && pages < 20) {
+    panel.press("review-next");
+    pages++;
+  }
+  assert.ok(pages >= 4 && pages < 20);
+  assert.ok(displayed.has(finalReview.improvements[0].title));
+  assert.ok(displayed.has(copy.id.reviewPractice));
+  assert.ok(Array.from(displayed).some(line => line.includes("contoh perhitungan")));
 });
