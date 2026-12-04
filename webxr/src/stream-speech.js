@@ -6,7 +6,7 @@ const prepared = new WeakMap();
 const rendered = new WeakMap();
 
 async function openSpeech(line, controller, sessionSignal) {
-  const timer = setTimeout(() => controller.abort(), 12000);
+  const timer = setTimeout(() => controller.abort(), 54000);
   const signals = [controller.signal];
   if (sessionSignal) signals.push(sessionSignal);
   let reader;
@@ -22,19 +22,23 @@ async function openSpeech(line, controller, sessionSignal) {
       return null;
     }
     reader = response.body.getReader();
+    const bufferFull = response.headers.get("X-Nara-Audio-Buffer") === "full";
     const prefix = [];
     let bytes = 0;
-    while (bytes < initialBytes) {
+    while (bufferFull || bytes < initialBytes) {
       const { done, value } = await reader.read();
       if (done) {
-        if (bytes && bytes % 2 === 0) return { reader, prefix, done: true };
+        if (bytes && bytes % 2 === 0) {
+          const ready = bufferFull ? [new Uint8Array(await new Blob(prefix).arrayBuffer())] : prefix;
+          return { reader, prefix: ready, done: true };
+        }
         break;
       }
       bytes += value.length;
       if (bytes > byteLimit) break;
       prefix.push(value);
     }
-    if (bytes >= initialBytes && bytes <= byteLimit) return { reader, prefix, done: false };
+    if (!bufferFull && bytes >= initialBytes && bytes <= byteLimit) return { reader, prefix, done: false };
   } catch {
     // A failed or canceled request leaves the live dialogue available as text.
   } finally { clearTimeout(timer); }

@@ -22,7 +22,7 @@ function sampleNotes(notes) {
 export class PracticeSession {
   constructor(options) {
     Object.assign(this, options);
-    this.estimates = { text: 7000, feedback: 22000, voice: 5000 };
+    this.estimates = { text: 7000, feedback: 22000, voice: 20000 };
     this.reset();
   }
 

@@ -2,8 +2,8 @@ import { getStore } from "@netlify/blobs";
 
 const reads = new Map();
 
-function readManagedValue(variable, blob) {
-  const configured = process.env[variable]?.trim();
+function readManagedValue(blob, variable) {
+  const configured = variable && process.env[variable]?.trim();
   if (configured) return Promise.resolve(configured);
   const cached = reads.get(blob);
   if (cached && Date.now() < cached.expiresAt) return cached.value;
@@ -19,4 +19,5 @@ function readManagedValue(variable, blob) {
   return entry.value;
 }
 
-export const readManagedKey = () => readManagedValue("NARA_AISUBS_API_KEY", "aisubs-key");
+export const readManagedKey = () => readManagedValue("aisubs-key", "NARA_AISUBS_API_KEY");
+export const readManagedVoxSettings = () => readManagedValue("voxcpm-config");

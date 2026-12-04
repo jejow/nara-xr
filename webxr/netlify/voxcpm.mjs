@@ -1,4 +1,5 @@
 import { castReference } from "../src/voice-cast.js";
+import { readManagedVoxSettings } from "./managed.mjs";
 
 const productionOrigin = "https://nara-studio-webxr.netlify.app";
 const voiceName = value => typeof value === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(value) ? value : undefined;
@@ -35,6 +36,16 @@ export function voxConfig(env = process.env) {
     }
   } catch { /* The built-in reference remains available for every avatar. */ }
   return { key, url: base.href, model: env.NARA_VOXCPM_MODEL?.trim() || "openbmb/VoxCPM2", referenceOrigin, voices };
+}
+
+export async function readVoxConfig() {
+  const configured = voxConfig();
+  if (configured) return configured;
+  try {
+    const { url, token } = JSON.parse(await readManagedVoxSettings());
+    if (typeof url !== "string" || typeof token !== "string") return null;
+    return voxConfig({ ...process.env, NARA_VOXCPM_URL: url, NARA_VOXCPM_API_KEY: token });
+  } catch { return null; }
 }
 
 const deliveries = {

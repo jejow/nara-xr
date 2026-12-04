@@ -133,10 +133,13 @@ test("signs the VoxCPM2 speaker, style, and dialogue role and streams 48 kHz PCM
     assert.ok(payload.input.endsWith(")" + text));
     assert.equal(payload.response_format, "pcm");
     assert.equal(payload.stream_format, "audio");
-    return new Response(Uint8Array.of(1, 2, 3, 4), { headers: { "Content-Type": "audio/pcm" } });
+    return new Response(Uint8Array.of(1, 2, 3, 4), {
+      headers: { "Content-Type": "audio/pcm", "X-Nara-Audio-Buffer": "full" }
+    });
   });
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("X-Nara-Sample-Rate"), "48000");
+  assert.equal(response.headers.get("X-Nara-Audio-Buffer"), "full");
   assert.deepEqual(new Uint8Array(await response.arrayBuffer()), Uint8Array.of(1, 2, 3, 4));
   const invalid = await streamSpeech(post("/api/speech", body), vox, () => true, () => Response.json({ message: "wrong format" }));
   assert.equal(invalid.status, 502);
@@ -183,6 +186,27 @@ test("plays warmed PCM before the stream ends and replays split samples at the o
   assert.equal(replayed.at(-1), .5);
   assert.ok(decoded.every(sample => sample.rate === 48000));
   assert.equal(requests.mock.callCount(), 1);
+});
+
+test("waits for the complete utterance when the speech server requests buffering", async t => {
+  const line = { text, language, speech: { provider: "vox" } };
+  let upstream;
+  t.mock.method(globalThis, "fetch", async () => new Response(new ReadableStream({
+    start(stream) {
+      upstream = stream;
+      stream.enqueue(new Uint8Array(11520));
+    }
+  }), { headers: {
+    "Content-Type": "application/octet-stream", "X-Nara-Sample-Rate": "48000", "X-Nara-Audio-Buffer": "full"
+  } }));
+  let ready = false;
+  const load = prepareStreamSpeech(line).then(value => { ready = value; });
+  await nextTask();
+  assert.equal(ready, false);
+  upstream.enqueue(Uint8Array.of(0, 64));
+  upstream.close();
+  await load;
+  assert.equal(ready, true);
 });
 
 test("only the managed live model handles audience turns and consumes its quota", async () => {

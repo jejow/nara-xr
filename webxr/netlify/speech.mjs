@@ -51,16 +51,19 @@ export async function streamSpeech(request, vox, reserve, upstream = fetch) {
       redirect: "error",
       headers: { ...settings.headers, "Content-Type": "application/json" },
       body: JSON.stringify(settings.payload),
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(30000)])
+      // Leave time for the Function to finish within Netlify's 60-second limit.
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(51000)])
     });
     const type = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
     if (!response.ok || !response.body || !pcmTypes.has(type)) {
       await response.body?.cancel();
       return reject(response.status === 429 ? 429 : 502);
     }
+    const bufferFull = response.headers.get("X-Nara-Audio-Buffer") === "full";
     return new Response(response.body, { headers: {
       "Content-Type": "application/octet-stream", "Cache-Control": "no-store",
-      "X-Nara-Sample-Rate": "48000"
+      "X-Nara-Sample-Rate": "48000",
+      ...(bufferFull && { "X-Nara-Audio-Buffer": "full" })
     } });
   } catch { return reject(503); }
 }

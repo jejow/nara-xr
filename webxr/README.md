@@ -29,7 +29,7 @@ Pilih berkas materi sebelum masuk VR. Panel di headset menyediakan mikrofon, pap
 - Setelah seluruh tanya jawab selesai, panel **Saran akhir** menampilkan kekuatan, prioritas perbaikan beserta konteks dan langkah konkret, serta latihan berikutnya. Di headset, buka halaman laporan dengan tombol **Sebelumnya** dan **Berikutnya**. VoxCPM2 membacakan ringkasan jika server suara tersedia.
 - Pilih **Formal** atau **Santai di kelas** lewat **Pengaturan → Gaya bicara NPC**. Di VR, tombol gaya tersedia di panel saat bersiap dan saat presentasi. Pilihan ini memengaruhi dialog berikutnya yang disusun NPC, termasuk pertanyaan lanjutan dan masukan.
 - VoxCPM2 memakai satu referensi Indonesia dan satu referensi Inggris untuk setiap NPC. Referensi mengikuti ID avatar saat kursinya diacak. **Formal** dan **Santai di kelas** memakai identitas suara yang sama dengan cara bicara berbeda. [Kontrol suara VoxCPM2](https://voxcpm.readthedocs.io/en/latest/models/voxcpm2.html#controllable-generation)
-- **Tampilkan dialog saat suara siap** menahan teks sampai browser menerima potongan audio pertama. Pilih **Tampilkan teks dulu** selama suara dimuat untuk membaca dialog lebih cepat. Estimasi diperbarui dari waktu pemuatan yang teramati. Dialog AI tampil sebagai teks saat server VoxCPM2 belum tersambung.
+- **Tampilkan dialog saat suara siap** menyelaraskan teks dengan saat audio mulai diputar. Pada server CPU Modal, pemutar menunggu seluruh kalimat agar suara mengalir tanpa jeda akibat inferensi. Pilih **Tampilkan teks dulu** jika ingin membaca selama audio disiapkan. Estimasi diperbarui dari waktu pemuatan yang teramati.
 - Browser mentranskrip rekaman mikrofon di perangkat. Tinjau atau edit hasilnya sebelum dikirim. Arah suara NPC menyesuaikan posisi dan pandangan pemain. Jika NPC berada di luar pandangan, nama dan teksnya muncul di area pandang.
 - Materi, ruang, bahasa, durasi, topik, kamera, sinkronisasi suara, dan gaya bicara tersimpan di browser yang sama.
 
@@ -63,7 +63,9 @@ Jalankan dari folder `webxr`. Netlify menyajikan `dist/client` dan menjalankan t
 
 Netlify Functions membaca kunci AISUBS dari **NARA_AISUBS_API_KEY** atau dari entri **aisubs-key** di store privat Netlify Blobs **nara-runtime**.
 
-Untuk menyintesis pertanyaan baru dengan VoxCPM2, jalankan server inferensi terpisah dengan vLLM-Omni dan HTTPS. Atur variabel ini untuk Netlify Functions di Production lalu deploy ulang. [Panduan menjalankan VoxCPM2 di vLLM-Omni](https://github.com/vllm-project/vllm-omni/blob/main/recipes/OpenBMB/VoxCPM2.md)
+Produksi menyintesis dialog dengan VoxCPM2 di CPU Modal. Dari akar repo, jalankan `modal deploy tools/nara_voxcpm_modal.py` untuk menyiapkan server dengan model GGUF dan bank referensi NPC yang disertakan. Aktifkan proxy token pada environment Modal yang menjalankan server. Container berhenti saat tidak aktif dan dimuat kembali pada permintaan berikutnya. [Proxy token Modal](https://modal.com/docs/guide/webhook-proxy-auth)
+
+Simpan konfigurasi produksi sebagai objek JSON dengan properti `url` dan `token` pada entri **voxcpm-config** di store privat Netlify Blobs **nara-runtime**. Untuk lingkungan lain, Netlify Functions juga menerima variabel server berikut.
 
 - **NARA_VOXCPM_URL** berisi alamat HTTPS server sampai endpoint `/v1/audio/speech` atau URL dasarnya.
 - **NARA_VOXCPM_API_KEY** berisi token Bearer yang diterima server inferensi.

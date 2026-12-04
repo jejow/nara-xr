@@ -3,7 +3,7 @@ import { handleTurn } from "../../src/api.js";
 import { reserveDailyTurn } from "../quota.mjs";
 import { readManagedKey } from "../managed.mjs";
 import { authorizeSpeech } from "../speech.mjs";
-import { voxConfig } from "../voxcpm.mjs";
+import { readVoxConfig } from "../voxcpm.mjs";
 
 export const config = {
   path: "/api/turn",
@@ -11,9 +11,7 @@ export const config = {
 };
 
 export default async function turn(request) {
-  const isTurn = request.method === "POST";
-  const managedKey = isTurn ? await readManagedKey() : "";
-  const vox = isTurn ? voxConfig() : null;
+  const [managedKey, vox] = request.method === "POST" ? await Promise.all([readManagedKey(), readVoxConfig()]) : ["", null];
   return handleTurn(request, fetch, {
     managedKey,
     speechGrant: (...args) => authorizeSpeech(vox, ...args),
