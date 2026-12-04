@@ -1,5 +1,5 @@
 import { readFile, stat } from "node:fs/promises";
-import { castReference } from "../src/voice-cast.js";
+import { castOpening, castReference } from "../src/voice-cast.js";
 
 const media = new URL("../public/media/", import.meta.url);
 const rooms = ["university", "if110", "oxford"];
@@ -21,6 +21,7 @@ try {
     const profile = { id };
     for (const language of ["id", "en"]) {
       required.push(castReference(profile, language).replace("/media/", ""));
+      required.push(castOpening(profile, language).replace("/media/", ""));
     }
   }
   const missing = await Promise.all(required.map(async name => {

@@ -1,5 +1,5 @@
 import { playStreamSpeech, prepareStreamSpeech } from "./stream-speech.js";
-import { canStreamVoice } from "./voice-cast.js";
+import { canStreamVoice, castOpening } from "./voice-cast.js";
 
 let context;
 let cancelPlayback;
@@ -64,9 +64,39 @@ export function prepareLine(line, signal) {
   return canStreamVoice(line) ? prepareStreamSpeech(line, signal) : undefined;
 }
 
+async function playOpening(path, audio, output, signal, onStart) {
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(5500)]);
+  const response = await fetch(path, { signal: deadline });
+  if (!response.ok) return false;
+  const buffer = await audio.decodeAudioData(await response.arrayBuffer());
+  if (deadline.aborted) return false;
+
+  const source = audio.createBufferSource();
+  source.buffer = buffer;
+  source.connect(output);
+  let cancel;
+  try {
+    return await new Promise(resolve => {
+      cancel = () => {
+        try { source.stop(); } catch {}
+        resolve(false);
+      };
+      deadline.addEventListener("abort", cancel, { once: true });
+      source.onended = () => resolve(true);
+      source.start();
+      onStart?.();
+    });
+  } finally {
+    deadline.removeEventListener("abort", cancel);
+    source.onended = null;
+    source.disconnect();
+  }
+}
+
 export async function speak(line, getPosition, onStart) {
   stopVoice();
-  if (!canStreamVoice(line)) return false;
+  const opening = line?.opening && castOpening(line.profile, line.language);
+  if (!opening && !canStreamVoice(line)) return false;
   const audio = audioUnlock();
   if (!audio) return false;
 
@@ -75,6 +105,7 @@ export async function speak(line, getPosition, onStart) {
   cancelPlayback = cancel;
   const output = voiceOutput(audio, getPosition);
   try {
+    if (opening) return await playOpening(opening, audio, output.input, controller.signal, onStart);
     return await playStreamSpeech(line, audio, output.input, controller, onStart);
   } catch { return false; } finally {
     if (cancelPlayback === cancel) cancelPlayback = null;

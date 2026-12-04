@@ -10,6 +10,11 @@ export function castReference(profile, language) {
   return "/media/voices/" + profile.id + "/feedback_" + language + ".ogg";
 }
 
+export function castOpening(profile, language) {
+  if (!voiceIdentity(profile, language)) return undefined;
+  return "/media/voices/" + profile.id + "/opening_" + language + ".mp3";
+}
+
 export function canStreamVoice(line) {
   return Boolean(voiceIdentity(line?.profile, line?.language)) &&
     line.speech?.provider === "vox" && line.speech.voice === line.profile.id;

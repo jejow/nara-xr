@@ -20,6 +20,7 @@ let configuredVox = false;
 let microphoneState = "micIdle", microphonePercent = 0;
 let micWarmScheduled = false;
 let speaking = null, spokenLine = null, lastLine = null, voiceSerial = 0;
+let openingPlayback = null;
 let deckProgress = "", deckError = "", imageUrls = [];
 
 const microphone = new Microphone(event => {
@@ -156,7 +157,8 @@ function phaseView() {
     setup: labels.readyDetail, presenting: labels.presentingDetail
   }[phase] || "";
   const feedback = phase === "done" && session.feedback;
-  const line = spokenLine || session.caption || (feedback && { ...feedback, seat: session.picks.at(-1)?.seat });
+  const line = (spokenLine?.opening ? session.caption : null) || spokenLine || session.caption ||
+    (feedback && { ...feedback, seat: session.picks.at(-1)?.seat });
   const wait = dialogueWait();
   return {
     room: labels[settings.room], title: phase === "thinking" && session.floorKind === "feedback" ? labels.feedback : labels[phase],
@@ -350,30 +352,39 @@ function bootRenderer() {
 function interruptVoice() {
   voiceSerial++;
   stopVoice();
+  openingPlayback = null;
   speaking = null;
   spokenLine = null;
 }
 
 async function playLine(line) {
-  lastLine = line;
+  if (!line?.opening) {
+    lastLine = line;
+    if (openingPlayback) {
+      const queuedAt = voiceSerial;
+      await openingPlayback;
+      if (queuedAt !== voiceSerial) return;
+    }
+  }
   if (!settings.audio || !line?.text) { refresh(); return; }
   interruptVoice();
   const id = voiceSerial;
   const streaming = canStreamVoice(line);
   sessionMessage = streaming && !session.waiting ? t().voiceLoading : "";
-  spokenLine = line;
+  if (!line.opening) spokenLine = line;
   refresh();
   const position = viewer && line.seat != null ? () => viewer.voicePosition(line.seat) : undefined;
   const heard = await speak(line, position, () => {
     if (id !== voiceSerial) return;
     speaking = line.seat ?? null;
+    spokenLine = line;
     sessionMessage = "";
     refresh();
   });
   if (id !== voiceSerial) return;
   speaking = null;
   spokenLine = null;
-  sessionMessage = heard ? "" : t()[streaming ? "voiceError" : "voiceCaption"];
+  sessionMessage = heard || line.opening ? "" : t()[streaming ? "voiceError" : "voiceCaption"];
   refresh();
 }
 
@@ -436,8 +447,13 @@ async function primary() {
     $("draft").value = "";
     sessionMessage = "";
     session.invite();
-  } else if (session.phase === "invite") return session.reveal();
-  else if (session.phase === "thinking") session.showText();
+  } else if (session.phase === "invite") {
+    if (settings.audio && session.floorKind === "question") {
+      const language = session.language;
+      openingPlayback = playLine({ ...session.floor, language, text: copy[language].audienceOpening, opening: true });
+    }
+    return session.reveal();
+  } else if (session.phase === "thinking") session.showText();
   else if (session.phase === "retry") return session.retry();
   else if (session.phase === "answer") return submit(false);
   else if (session.phase === "done") {
