@@ -3,6 +3,8 @@ const defaultQuestionModel = "gpt-5.6-sol";
 const feedbackModel = "gpt-6.1-sol";
 export const questionModels = [
   { id: defaultQuestionModel, label: "GPT-5.6 Sol" },
+  { id: "gpt-6.2-sol", label: "GPT-6.2 Sol" },
+  { id: "gpt-6.2-astra", label: "GPT-6.2 Astra" },
   { id: feedbackModel, label: "GPT-6.1 Sol" },
   { id: "gpt-5.6-terra", label: "GPT-5.6 Terra" }
 ];
