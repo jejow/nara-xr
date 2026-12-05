@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { setImmediate as nextTask } from "node:timers/promises";
 import test from "node:test";
 import catalog from "../public/media/AvatarCatalog.json" with { type: "json" };
-import { buildTurn, handleTurn, turnAvailability } from "../src/api.js";
+import { buildTurn, handleTurn, questionModels, turnAvailability } from "../src/api.js";
 import { copy } from "../src/copy.js";
 import { HeadsetPanel } from "../src/hud.js";
 import { PracticeSession } from "../src/session.js";
@@ -257,19 +257,21 @@ test("only the managed live model handles audience turns and consumes its quota"
   let reserved = 0;
   const generated = await handleTurn(legacy(), (url, options) => {
     assert.equal(options.headers.Authorization, "Bearer " + managedKey);
-    assert.equal(JSON.parse(options.body).model, "gpt-6.1-sol");
+    assert.equal(JSON.parse(options.body).model, "gpt-5.6-sol");
     return Response.json({ choices: [{ message: { content: JSON.stringify({ text }) } }] });
   }, { managedKey, reserveManaged: () => ++reserved === 1 });
   assert.deepEqual(await generated.json(), { text });
   assert.equal(reserved, 1);
 });
 
-test("uses the selected model for both NPC question types and Sol for the final review", () => {
+test("uses the selected model for both NPC question types and GPT-6.1 Sol for the final review", () => {
   for (const kind of ["question", "followup"]) {
-    assert.equal(buildTurn({ kind, language, questionModel: "gpt-5.6-terra" }).model, "gpt-5.6-terra");
-    assert.equal(buildTurn({ kind, language }).model, "gpt-6.1-sol");
+    for (const { id } of questionModels) {
+      assert.equal(buildTurn({ kind, language, questionModel: id }).model, id);
+    }
+    assert.equal(buildTurn({ kind, language }).model, "gpt-5.6-sol");
   }
-  assert.equal(buildTurn({ kind: "feedback", language, questionModel: "gpt-5.6-terra" }).model, "gpt-6.1-sol");
+  assert.equal(buildTurn({ kind: "feedback", language, questionModel: "gpt-5.6-sol" }).model, "gpt-6.1-sol");
 });
 
 function rehearsal(options = {}) {

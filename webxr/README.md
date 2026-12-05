@@ -24,7 +24,7 @@ Pilih berkas materi sebelum masuk VR. Panel di headset menyediakan mikrofon, pap
 ## Materi dan suara
 
 - Unggah PPTX, PPT, PDF, atau gambar maksimal 35 MB, sampai 60 slide. PDF mempertahankan desain. Pratinjau PPTX mendukung teks, gambar, bentuk dasar, dan tabel. PPT lama mengambil isi teks per slide. Aktifkan OCR di pengaturan sebelum mengimpor gambar jika diperlukan.
-- Di **Pengaturan → Model pertanyaan NPC**, pilih GPT-6.1 Sol atau GPT-5.6 Terra untuk pertanyaan dan pertanyaan lanjutan. Live AI meneruskan konteks teks ke AISUBS. GPT-6.1 Sol menyusun umpan balik akhir.
+- Di **Pengaturan → Model pertanyaan NPC**, pilih GPT-5.6 Sol, GPT-6.1 Sol, atau GPT-5.6 Terra. GPT-5.6 Sol adalah pilihan awal untuk pertanyaan dan pertanyaan lanjutan. Live AI meneruskan konteks teks ke AISUBS. GPT-6.1 Sol menyusun umpan balik akhir.
 - Audiens memakai penjelasan yang disimpan pemain, cuplikan slide, dan jawaban sebelumnya untuk memilih hal yang perlu diperjelas. Slide yang sempat dibuka dibedakan dari materi tambahan. Tinjau hasil transkripsi mikrofon sebelum menyimpan catatan atau mengirim jawaban.
 - Setelah seluruh tanya jawab selesai, panel **Saran akhir** menampilkan kekuatan, prioritas perbaikan beserta konteks dan langkah konkret, serta latihan berikutnya. Di headset, buka halaman laporan dengan tombol **Sebelumnya** dan **Berikutnya**. ElevenLabs membacakan ringkasan jika layanan suara tersedia.
 - Pilih **Formal** atau **Santai di kelas** lewat **Pengaturan → Gaya bicara NPC**. Di VR, tombol gaya tersedia di panel saat bersiap dan saat presentasi. Pilihan ini memengaruhi dialog berikutnya yang disusun NPC, termasuk pertanyaan lanjutan dan masukan.
