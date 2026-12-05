@@ -6,6 +6,5 @@ export const config = { path: "/api/availability", method: "GET" };
 
 export default async function availability() {
   const [key, speech] = await Promise.all([readManagedKey(), readSpeechConfig()]);
-  const vibi = speech?.provider === "vibi";
-  return turnAvailability(key, Boolean(speech) && !vibi, vibi);
+  return turnAvailability(key, speech?.provider);
 }

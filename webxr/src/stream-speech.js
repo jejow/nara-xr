@@ -1,9 +1,7 @@
 import { playAudioFile } from "./audio-file.js";
 
-const sampleRate = 48000;
-const initialBytes = sampleRate * 2 * .12;
-const blockBytes = sampleRate * 2 * .04;
-const byteLimit = sampleRate * 2 * 120;
+const pcmRate = line => line.speech.provider === "eleven" ? 24000 : 48000;
+const pcmBytes = (line, seconds) => pcmRate(line) * 2 * seconds;
 const encodedByteLimit = 2 * 1024 * 1024;
 const encodedType = "audio/mpeg";
 const prepared = new WeakMap();
@@ -22,14 +20,15 @@ async function openSpeech(line, controller, sessionSignal) {
     });
     const type = response.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase();
     const encoded = type === encodedType && line.speech.provider === "vibi";
-    const pcm = type === "application/octet-stream" && Number(response.headers.get("X-Nara-Sample-Rate")) === sampleRate;
+    const pcm = type === "application/octet-stream" && Number(response.headers.get("X-Nara-Sample-Rate")) === pcmRate(line);
     if (!response.ok || !response.body || (!encoded && !pcm)) {
       await response.body?.cancel();
       return null;
     }
     reader = response.body.getReader();
     const bufferFull = encoded || response.headers.get("X-Nara-Audio-Buffer") === "full";
-    const limit = encoded ? encodedByteLimit : byteLimit;
+    const initialBytes = pcmBytes(line, .12);
+    const limit = encoded ? encodedByteLimit : pcmBytes(line, 120);
     const prefix = [];
     let bytes = 0;
     while (bufferFull || bytes < initialBytes) {
@@ -46,7 +45,7 @@ async function openSpeech(line, controller, sessionSignal) {
       if (bytes > limit) break;
       prefix.push(value);
     }
-    if (!bufferFull && bytes >= initialBytes && bytes <= byteLimit) return { reader, prefix, done: false };
+    if (!bufferFull && bytes >= initialBytes && bytes <= limit) return { reader, prefix, done: false };
   } catch {
     // A failed or canceled request leaves the live dialogue available as text.
   } finally { clearTimeout(timer); }
@@ -108,6 +107,10 @@ export async function playStreamSpeech(line, audio, output, controller, onStart)
       timer = setTimeout(() => controller.abort(), ms);
     };
     const chunks = [];
+    const sampleRate = pcmRate(line);
+    const initialBytes = pcmBytes(line, .12);
+    const blockBytes = pcmBytes(line, .04);
+    const byteLimit = pcmBytes(line, 120);
     let pending = new Uint8Array(0);
     let bytes = 0;
     const append = value => {

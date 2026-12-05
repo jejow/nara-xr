@@ -9,9 +9,7 @@ export const config = {
 
 export default async function speech(request) {
   const voice = await readSpeechConfig();
-  const trial = voice?.provider === "vibi";
   return streamSpeech(request, voice, () => reserveDailyTurn(
-    getStore({ name: trial ? "nara-vibi-trial" : "nara-shared-speech", consistency: "strong" }),
-    trial ? { limit: 6 } : undefined
+    getStore({ name: "nara-shared-speech", consistency: "strong" })
   ));
 }

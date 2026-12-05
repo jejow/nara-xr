@@ -111,6 +111,7 @@ export class PracticeSession {
     return {
       kind,
       language: this.language,
+      questionModel: material.questionModel,
       speechStyle: material.speechStyle,
       speaker: who?.profile?.id ?? who?.profile?.portrait,
       topic: cut(material.topic || this.deck.title, 120),

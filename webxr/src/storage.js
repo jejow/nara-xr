@@ -1,6 +1,9 @@
+import { normalizeQuestionModel } from "./api.js";
+
 const storageKey = "nara.webxr.settings.v1";
 const defaults = { room: "university", language: "id", minutes: 3, audio: true, syncDialogue: true,
-  speechStyle: "casual", preloadMic: true, view: "presenter", topic: "", summary: "", quality: "balanced" };
+  speechStyle: "casual", preloadMic: true, view: "presenter", topic: "", summary: "", quality: "balanced",
+  questionModel: normalizeQuestionModel() };
 let opened;
 
 export function loadSettings() {
@@ -14,6 +17,7 @@ export function loadSettings() {
     delete settings.preloadVoice;
     if (!["presenter", "screen", "overview"].includes(settings.view)) settings.view = defaults.view;
     if (!["formal", "casual"].includes(settings.speechStyle)) settings.speechStyle = defaults.speechStyle;
+    settings.questionModel = normalizeQuestionModel(settings.questionModel);
     return settings;
   } catch {
     return { ...defaults };

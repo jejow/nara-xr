@@ -111,6 +111,7 @@ export const layout = `
     <section class="setting-group">
       <div class="card-top"><h3 data-copy="live"></h3><span class="settings-status" id="service-state" role="status"></span></div>
       <p class="subtle" data-copy="modeDetail"></p>
+      <label class="field"><span data-copy="questionModel"></span><select id="questionModel"></select></label>
     </section>
     <section class="setting-group">
       <h3 data-copy="soundAndMic"></h3>

@@ -11,6 +11,7 @@ import { PracticeSession } from "../src/session.js";
 import { playStreamSpeech, prepareStreamSpeech } from "../src/stream-speech.js";
 import { canStreamVoice, castReference, voiceIdentity } from "../src/voice-cast.js";
 import { streamSpeech, authorizeSpeech } from "../netlify/speech.mjs";
+import { elevenLabsConfig, elevenLabsRequest } from "../netlify/elevenlabs.mjs";
 import { voxConfig, voxDirection, voxSpeechRequest } from "../netlify/voxcpm.mjs";
 
 const language = "id";
@@ -102,7 +103,7 @@ test("requires a configured HTTPS inference server and a key", async () => {
   }
   assert.equal(voxConfig({ NARA_VOXCPM_URL: "https://voice.example" }), null);
   assert.equal(vox.url, "https://voice.example/v1/audio/speech");
-  assert.deepEqual(await turnAvailability(undefined, true).json(), { managed: false, voxCpm: true });
+  assert.deepEqual(await turnAvailability(undefined, "vox").json(), { managed: false, voxCpm: true });
 });
 
 test("signs the VoxCPM2 speaker, style, and dialogue role and streams 48 kHz PCM", async () => {
@@ -145,9 +146,9 @@ test("signs the VoxCPM2 speaker, style, and dialogue role and streams 48 kHz PCM
   assert.equal(invalid.status, 502);
 });
 
-test("plays warmed PCM before the stream ends and replays split samples at the original rate", async t => {
-  const line = { text, language, speech: { provider: "vox" } };
-  const prefix = new Uint8Array(11521);
+const checkStreamingPcm = (provider, rate) => async t => {
+  const line = { text, language, speech: { provider } };
+  const prefix = new Uint8Array(rate * 2 * .12 + 1);
   prefix[1] = 128;
   let upstream;
   const requests = t.mock.method(globalThis, "fetch", async () => new Response(new ReadableStream({
@@ -155,7 +156,7 @@ test("plays warmed PCM before the stream ends and replays split samples at the o
       upstream = stream;
       stream.enqueue(prefix);
     }
-  }), { headers: { "Content-Type": "application/octet-stream", "X-Nara-Sample-Rate": "48000" } }));
+  }), { headers: { "Content-Type": "application/octet-stream", "X-Nara-Sample-Rate": String(rate) } }));
   const decoded = [];
   const audio = {
     currentTime: 0,
@@ -177,15 +178,48 @@ test("plays warmed PCM before the stream ends and replays split samples at the o
   upstream.enqueue(Uint8Array.of(64));
   upstream.close();
   assert.equal(await playing, true);
-  assert.deepEqual(decoded.at(-1), { rate: 48000, samples: Float32Array.of(.5) });
+  assert.deepEqual(decoded.at(-1), { rate, samples: Float32Array.of(.5) });
   const replayStart = decoded.length;
   assert.equal(await playStreamSpeech(line, audio, {}, new AbortController()), true);
   const replayed = decoded.slice(replayStart).flatMap(({ samples }) => Array.from(samples));
-  assert.equal(replayed.length, 5761);
+  assert.equal(replayed.length, rate * .12 + 1);
   assert.equal(replayed[0], -1);
   assert.equal(replayed.at(-1), .5);
-  assert.ok(decoded.every(sample => sample.rate === 48000));
+  assert.ok(decoded.every(sample => sample.rate === rate));
   assert.equal(requests.mock.callCount(), 1);
+};
+
+test("plays warmed VoxCPM2 PCM and replays split samples at 48 kHz", checkStreamingPcm("vox", 48000));
+test("plays warmed ElevenLabs PCM and replays split samples at 24 kHz", checkStreamingPcm("eleven", 24000));
+
+test("streams the signed ElevenLabs voice with a fixed per-language voice and Turbo model", async () => {
+  const config = elevenLabsConfig("test-eleven-key");
+  assert.deepEqual(await turnAvailability(undefined, "eleven").json(), {
+    managed: false, voxCpm: false, elevenLabs: true
+  });
+  const speech = authorizeSpeech(config, text, language, speaker.id, "formal", "followup");
+  const turn = { text, language, speech };
+  assert.equal(canStreamVoice({ ...turn, profile: speaker }), true);
+  assert.ok(!JSON.stringify(turn).includes(config.key));
+  assert.equal((await streamSpeech(post("/api/speech", { ...turn, text: "Different text" }), config,
+    () => assert.fail("quota spent"))).status, 403);
+  const response = await streamSpeech(post("/api/speech", turn), config, () => true, (url, options) => {
+    assert.equal(url, "https://api.elevenlabs.io/v1/text-to-speech/EXAVITQu4vr4xnSDxMaL/stream?output_format=pcm_24000");
+    assert.equal(options.headers["xi-api-key"], config.key);
+    assert.equal(options.redirect, "error");
+    assert.deepEqual(JSON.parse(options.body), {
+      model_id: "eleven_v4_turbo", language_code: "id", text: "[thoughtful] " + text
+    });
+    return new Response(Uint8Array.of(1, 2, 3, 4), { headers: { "Content-Type": "audio/pcm" } });
+  });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("X-Nara-Sample-Rate"), "24000");
+  assert.deepEqual(new Uint8Array(await response.arrayBuffer()), Uint8Array.of(1, 2, 3, 4));
+  for (const profile of catalog.entries) {
+    const requestFor = (lang, style) => elevenLabsRequest(config, text, lang, profile, style, "question");
+    assert.equal(requestFor("id", "formal").url, requestFor("id", "casual").url);
+    assert.notEqual(requestFor("id", "casual").url, requestFor("en", "casual").url);
+  }
 });
 
 test("waits for the complete utterance when the speech server requests buffering", async t => {
@@ -210,7 +244,7 @@ test("waits for the complete utterance when the speech server requests buffering
 });
 
 test("only the managed live model handles audience turns and consumes its quota", async () => {
-  const body = { kind: "question", language, model: "arbitrary-client-model" };
+  const body = { kind: "question", language, questionModel: "arbitrary-client-model" };
   const legacy = () => {
     const request = post("/api/turn", body);
     request.headers.set("X-Nara-Key", "sk-" + "p".repeat(20));
@@ -228,6 +262,14 @@ test("only the managed live model handles audience turns and consumes its quota"
   }, { managedKey, reserveManaged: () => ++reserved === 1 });
   assert.deepEqual(await generated.json(), { text });
   assert.equal(reserved, 1);
+});
+
+test("uses the selected model for both NPC question types and Sol for the final review", () => {
+  for (const kind of ["question", "followup"]) {
+    assert.equal(buildTurn({ kind, language, questionModel: "gpt-5.6-terra" }).model, "gpt-5.6-terra");
+    assert.equal(buildTurn({ kind, language }).model, "gpt-6.1-sol");
+  }
+  assert.equal(buildTurn({ kind: "feedback", language, questionModel: "gpt-5.6-terra" }).model, "gpt-6.1-sol");
 });
 
 function rehearsal(options = {}) {

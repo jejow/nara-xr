@@ -3,17 +3,15 @@ import { pipeline } from "node:stream/promises";
 import { defineConfig } from "vite";
 import { handleTurn, turnAvailability } from "./src/api.js";
 import { authorizeSpeech, streamSpeech } from "./netlify/speech.mjs";
-import { vibiConfig } from "./netlify/vibi.mjs";
-import { voxConfig } from "./netlify/voxcpm.mjs";
+import { elevenLabsConfig } from "./netlify/elevenlabs.mjs";
 
 async function api(req, res, next) {
   const path = req.url?.split("?")[0];
   if (!["/api/turn", "/api/availability", "/api/speech"].includes(path)) return next();
   const managedKey = process.env.NARA_AISUBS_API_KEY?.trim();
-  const voice = vibiConfig() || voxConfig();
-  const vibi = voice?.provider === "vibi";
+  const voice = elevenLabsConfig(process.env.ELEVENLABS_API_KEY);
   if (path === "/api/availability" && req.method === "GET") {
-    const output = turnAvailability(managedKey, Boolean(voice) && !vibi, vibi);
+    const output = turnAvailability(managedKey, voice?.provider);
     res.writeHead(output.status, Object.fromEntries(output.headers));
     res.end(await output.text());
     return;

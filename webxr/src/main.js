@@ -1,6 +1,7 @@
 import "./style.css";
 import { layout } from "./layout.js";
 import { copy } from "./copy.js";
+import { questionModels } from "./api.js";
 import { loadSettings, saveSettings, readLocal, writeLocal, removeLocal } from "./storage.js";
 import { sampleDeck, importDeck } from "./deck.js";
 import { PracticeSession } from "./session.js";
@@ -8,6 +9,7 @@ import { audioUnlock, speak, stopVoice, updateVoicePosition, prepareLine, Microp
 import { canStreamVoice } from "./voice-cast.js";
 
 const app = document.querySelector("#app");
+const pageTitle = document.title;
 app.innerHTML = layout;
 const $ = (key) => document.getElementById(key);
 const settings = loadSettings();
@@ -68,7 +70,8 @@ function paintViewControls() {
 function paintReadiness() {
   const labels = t();
   const mode = labels[sharedAI ? "aiReady" : checkingAI ? "availableCheck" : "aiUnavailable"];
-  const voice = labels[!settings.audio ? "voiceOff" : voiceProvider === "vibi" ? "voiceVibi" : voiceProvider ? "voiceVox" :
+  const voice = labels[!settings.audio ? "voiceOff" : voiceProvider === "eleven" ? "voiceEleven" :
+    voiceProvider === "vibi" ? "voiceVibi" : voiceProvider ? "voiceVox" :
     checkingAI ? "voiceCheck" : "voiceUnavailable"];
   if ($("mode-text").textContent !== mode) $("mode-text").textContent = mode;
   if ($("voice-state").textContent !== voice) $("voice-state").textContent = voice;
@@ -106,8 +109,10 @@ async function checkAI() {
     if (response.ok) {
       const availability = await response.json();
       sharedAI = availability.managed === true;
-      voiceProvider = availability.vibi === true ? "vibi" : availability.voxCpm === true ? "vox" : "";
-      if (voiceProvider === "vibi") session.estimates.voice = 13000;
+      voiceProvider = availability.elevenLabs === true ? "eleven" : availability.vibi === true ? "vibi" :
+        availability.voxCpm === true ? "vox" : "";
+      if (voiceProvider === "eleven") session.estimates.voice = 2000;
+      else if (voiceProvider === "vibi") session.estimates.voice = 13000;
     }
   } catch {}
   checkingAI = false;
@@ -356,6 +361,7 @@ function interruptVoice() {
   openingPlayback = null;
   speaking = null;
   spokenLine = null;
+  document.title = pageTitle;
 }
 
 async function playLine(line) {
@@ -379,12 +385,14 @@ async function playLine(line) {
     if (id !== voiceSerial) return;
     speaking = line.seat ?? null;
     spokenLine = line;
+    if (line.speech?.provider === "eleven") document.title = pageTitle + " · elevenlabs.io";
     sessionMessage = "";
     refresh();
   });
   if (id !== voiceSerial) return;
   speaking = null;
   spokenLine = null;
+  document.title = pageTitle;
   sessionMessage = heard || line.opening ? "" : t()[streaming ? "voiceError" : "voiceCaption"];
   refresh();
 }
@@ -449,7 +457,7 @@ async function primary() {
     sessionMessage = "";
     session.invite();
   } else if (session.phase === "invite") {
-    if (settings.audio && voiceProvider !== "vibi" && session.floorKind === "question") {
+    if (settings.audio && voiceProvider === "vox" && session.floorKind === "question") {
       const language = session.language;
       openingPlayback = playLine({ ...session.floor, language, text: copy[language].audienceOpening, opening: true });
     }
@@ -490,7 +498,8 @@ async function action(key) {
 }
 
 function bindSettings() {
-  for (const id of ["minutes", "language", "topic", "summary", "quality", "audio", "syncDialogue", "speechStyle", "preloadMic", "ocr"]) {
+  $("questionModel").replaceChildren(...questionModels.map(({ id, label }) => new Option(label, id)));
+  for (const id of ["minutes", "language", "topic", "summary", "quality", "audio", "syncDialogue", "speechStyle", "questionModel", "preloadMic", "ocr"]) {
     const field = $(id);
     if (field.type === "checkbox") field.checked = Boolean(settings[id]);
     else field.value = settings[id] ?? "";
@@ -503,8 +512,8 @@ function bindSettings() {
         sessionMessage = "";
       }
       if ((id === "syncDialogue" || id === "audio") && !settings[id]) session.showText();
-      if (id === "speechStyle" && session.phase !== "setup") {
-        session.context.speechStyle = settings.speechStyle;
+      if ((id === "speechStyle" || id === "questionModel") && session.phase !== "setup") {
+        session.context[id] = settings[id];
       }
       if (id === "language") { applyCopy(); pageTiles(); }
       else refresh();

@@ -20,4 +20,5 @@ function readManagedValue(blob, variable) {
 }
 
 export const readManagedKey = () => readManagedValue("aisubs-key", "NARA_AISUBS_API_KEY");
+export const readManagedElevenLabsKey = () => readManagedValue("elevenlabs-key", "ELEVENLABS_API_KEY");
 export const readManagedVoxSettings = () => readManagedValue("voxcpm-config");

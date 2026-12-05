@@ -13,7 +13,7 @@ npm ci
 npm run dev
 ```
 
-`npm run build` membuat halaman dan aset di `dist/client` serta handler di `dist/server/index.js`. `npm run preview` menjalankan Live AI dan VoxCPM2 di localhost jika variabel server di bagian Netlify tersedia di lingkungan proses.
+`npm run build` membuat halaman dan aset di `dist/client` serta handler di `dist/server/index.js`. `npm run preview` menjalankan Live AI dan ElevenLabs di localhost jika variabel server di bagian Netlify tersedia di lingkungan proses.
 
 ## Headset
 
@@ -24,15 +24,14 @@ Pilih berkas materi sebelum masuk VR. Panel di headset menyediakan mikrofon, pap
 ## Materi dan suara
 
 - Unggah PPTX, PPT, PDF, atau gambar maksimal 35 MB, sampai 60 slide. PDF mempertahankan desain. Pratinjau PPTX mendukung teks, gambar, bentuk dasar, dan tabel. PPT lama mengambil isi teks per slide. Aktifkan OCR di pengaturan sebelum mengimpor gambar jika diperlukan.
-- Live AI memakai `gpt-6.1-sol` lewat AISUBS. Server aplikasi meneruskan konteks teks untuk menyusun pertanyaan, pertanyaan lanjutan, dan umpan balik.
+- Di **Pengaturan → Model pertanyaan NPC**, pilih GPT-6.1 Sol atau GPT-5.6 Terra untuk pertanyaan dan pertanyaan lanjutan. Live AI meneruskan konteks teks ke AISUBS. GPT-6.1 Sol menyusun umpan balik akhir.
 - Audiens memakai penjelasan yang disimpan pemain, cuplikan slide, dan jawaban sebelumnya untuk memilih hal yang perlu diperjelas. Slide yang sempat dibuka dibedakan dari materi tambahan. Tinjau hasil transkripsi mikrofon sebelum menyimpan catatan atau mengirim jawaban.
-- Setelah seluruh tanya jawab selesai, panel **Saran akhir** menampilkan kekuatan, prioritas perbaikan beserta konteks dan langkah konkret, serta latihan berikutnya. Di headset, buka halaman laporan dengan tombol **Sebelumnya** dan **Berikutnya**. VoxCPM2 membacakan ringkasan jika server suara tersedia.
+- Setelah seluruh tanya jawab selesai, panel **Saran akhir** menampilkan kekuatan, prioritas perbaikan beserta konteks dan langkah konkret, serta latihan berikutnya. Di headset, buka halaman laporan dengan tombol **Sebelumnya** dan **Berikutnya**. ElevenLabs membacakan ringkasan jika layanan suara tersedia.
 - Pilih **Formal** atau **Santai di kelas** lewat **Pengaturan → Gaya bicara NPC**. Di VR, tombol gaya tersedia di panel saat bersiap dan saat presentasi. Pilihan ini memengaruhi dialog berikutnya yang disusun NPC, termasuk pertanyaan lanjutan dan masukan.
-- VoxCPM2 memakai satu referensi Indonesia dan satu referensi Inggris untuk setiap NPC. Referensi mengikuti ID avatar saat kursinya diacak. **Formal** dan **Santai di kelas** memakai identitas suara yang sama dengan cara bicara berbeda. [Kontrol suara VoxCPM2](https://voxcpm.readthedocs.io/en/latest/models/voxcpm2.html#controllable-generation)
-- Saat diberi giliran bertanya, NPC mengucapkan pembuka dari klip VoxCPM2 yang dirender di GPU Colab. Aset MP3 memakai referensi suara avatar dan bahasa yang sama dengan pertanyaan Live AI, yang dibacakan setelah pembuka selesai.
-- **Tampilkan dialog saat suara siap** menyelaraskan teks dengan saat audio mulai diputar. Pada server CPU Modal, pemutar menunggu seluruh kalimat agar suara mengalir tanpa jeda akibat inferensi. Pilih **Tampilkan teks dulu** jika ingin membaca selama audio disiapkan. Estimasi diperbarui dari waktu pemuatan yang teramati.
+- Setiap NPC memakai suara ElevenLabs tetap per bahasa berdasarkan ID avatar. Beberapa NPC berbagi suara dari bank suara bawaan. **Formal** dan **Santai di kelas** mengatur cara bicara.
+- **Tampilkan dialog saat suara siap** menyelaraskan teks dengan awal streaming audio. Pilih **Tampilkan teks dulu** jika ingin membaca selama audio disiapkan. Estimasi diperbarui dari waktu pemuatan yang teramati.
 - Browser mentranskrip rekaman mikrofon di perangkat. Tinjau atau edit hasilnya sebelum dikirim. Arah suara NPC menyesuaikan posisi dan pandangan pemain. Jika NPC berada di luar pandangan, nama dan teksnya muncul di area pandang.
-- Materi, ruang, bahasa, durasi, topik, kamera, sinkronisasi suara, dan gaya bicara tersimpan di browser yang sama.
+- Materi, ruang, bahasa, durasi, topik, kamera, sinkronisasi suara, gaya bicara, dan pilihan model pertanyaan tersimpan di browser yang sama.
 
 ## Aset
 
@@ -56,7 +55,7 @@ Untuk membangun ulang model IF 110 dan Ruang Seminar dari skrip, jalankan Blende
 & 'C:/Program Files/Blender Foundation/Blender 5.2/blender.exe' -b --python-exit-code 20 -P scripts/export-blender.py -- if110 oxford
 ```
 
-Host `dist/client` dan rute Live AI serta VoxCPM2 di origin HTTPS yang sama untuk browser headset. Handler Worker di `dist/server/index.js` menyediakan rute Live AI dengan binding `ASSETS` dan `NARA_AISUBS_API_KEY`. Rute suara tersedia melalui Netlify Functions.
+Host `dist/client` dan rute Live AI serta ElevenLabs di origin HTTPS yang sama untuk browser headset. Handler Worker di `dist/server/index.js` menyediakan rute Live AI dengan binding `ASSETS` dan `NARA_AISUBS_API_KEY`. Rute suara tersedia melalui Netlify Functions.
 
 ## Hosting di Netlify
 
@@ -64,20 +63,9 @@ Jalankan dari folder `webxr`. Netlify menyajikan `dist/client` dan menjalankan t
 
 Netlify Functions membaca kunci AISUBS dari **NARA_AISUBS_API_KEY** atau dari entri **aisubs-key** di store privat Netlify Blobs **nara-runtime**.
 
-Produksi menyintesis dialog dengan VoxCPM2 di CPU Modal. Dari akar repo, jalankan `modal deploy tools/nara_voxcpm_modal.py` untuk menyiapkan server dengan model GGUF dan bank referensi NPC yang disertakan. Aktifkan proxy token pada environment Modal yang menjalankan server. Container berhenti saat tidak aktif dan dimuat kembali pada permintaan berikutnya. [Proxy token Modal](https://modal.com/docs/guide/webhook-proxy-auth)
+Netlify Functions membaca kunci ElevenLabs dari **ELEVENLABS_API_KEY** atau entri **elevenlabs-key** di store privat **nara-runtime**. Fungsi `/api/speech` meminta audio PCM 24 kHz langsung dari Eleven v4 Turbo. Browser memutar audio dari posisi NPC saat data pertama siap dan memakai audio yang tersimpan dalam memori sesi untuk pemutaran ulang. Batas bersama fungsi suara adalah 120 permintaan per hari WIB. [API streaming ElevenLabs](https://elevenlabs.io/docs/api-reference/text-to-speech/stream)
 
-Simpan konfigurasi produksi sebagai objek JSON dengan properti `url` dan `token` pada entri **voxcpm-config** di store privat Netlify Blobs **nara-runtime**. Untuk lingkungan lain, Netlify Functions juga menerima variabel server berikut.
-
-- **NARA_VOXCPM_URL** berisi alamat HTTPS server sampai endpoint `/v1/audio/speech` atau URL dasarnya.
-- **NARA_VOXCPM_API_KEY** berisi token Bearer yang diterima server inferensi.
-- **NARA_VOXCPM_MODEL** opsional jika server memakai alias untuk `openbmb/VoxCPM2`.
-- **NARA_VOXCPM_VOICES** opsional untuk menetapkan nama suara terdaftar per avatar dan bahasa, misalnya `{"Female_Adult_01":{"id":"nadia-id","en":"nadia-en"}}`. Konfigurasi lama berupa satu nama masih berlaku untuk kedua bahasa. Secara default server memakai rekaman `feedback_id.ogg` atau `feedback_en.ogg` avatar dari situs NARA sebagai referensi suara.
-
-Server mengirim arahan ekspresi bersama teks dialog ke VoxCPM2. Browser memainkan streaming PCM 48 kHz dari posisi NPC. Jika streaming gagal, dialog tetap dapat dibaca dan pemutaran ulang mencoba suara avatar yang sama. Pemutaran ulang dialog yang selesai memakai salinan audio dalam memori sesi. Fungsi suara memakai batas bersama 120 permintaan per hari WIB.
-
-Enam puluh klip sintetis Supertonic 3 menjadi masukan referensi bagi VoxCPM2. Bank referensi menyimpan satu klip per avatar dan bahasa. [Model Supertonic 3](https://huggingface.co/supertone-oss-archive/supertonic-3)
-
-Untuk uji suara Vibi, set variabel server `NARA_VIBI_API_KEY` pada deploy yang ingin diuji. Netlify meminta MP3 Eleven v4 Turbo dengan satu ID suara tetap per NPC dan bahasa dari `netlify/vibi-voices.json`. Browser memainkan ulang klip dari memori sesi. Deploy Vibi memakai batas bersama enam sintesis per hari WIB untuk menjaga kredit uji. [Dokumentasi Vibi](https://vibi.pro/docs/tts/text-to-speech)
+Bank suara di `netlify/elevenlabs.mjs` memakai Default voices yang tersedia pada akun proyek saat diuji. ElevenLabs menjadwalkan penonaktifan Default voices pada 31 Desember 2026. [Dokumentasi Default voices](https://elevenlabs.io/docs/help-center/product/voices/my-voices/what-are-default-voices)
 
 ```powershell
 npm run build:netlify
