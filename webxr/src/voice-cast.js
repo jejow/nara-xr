@@ -17,5 +17,5 @@ export function castOpening(profile, language) {
 
 export function canStreamVoice(line) {
   return Boolean(voiceIdentity(line?.profile, line?.language)) &&
-    line.speech?.provider === "vox" && line.speech.voice === line.profile.id;
+    ["vox", "vibi"].includes(line.speech?.provider) && line.speech.voice === line.profile.id;
 }

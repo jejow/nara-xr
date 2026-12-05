@@ -16,7 +16,7 @@ let deck = sampleDeck, pageIndex = 0, viewer, roster = [], profiles = [], import
 let ready = false, xrAvailable = false, recording = false, micPending = false;
 let sessionMessage = "", roomMessage = "";
 let sharedAI = false, checkingAI = true;
-let configuredVox = false;
+let voiceProvider = "";
 let microphoneState = "micIdle", microphonePercent = 0;
 let micWarmScheduled = false;
 let speaking = null, spokenLine = null, lastLine = null, voiceSerial = 0;
@@ -68,12 +68,12 @@ function paintViewControls() {
 function paintReadiness() {
   const labels = t();
   const mode = labels[sharedAI ? "aiReady" : checkingAI ? "availableCheck" : "aiUnavailable"];
-  const voice = labels[!settings.audio ? "voiceOff" : configuredVox ? "voiceVox" :
+  const voice = labels[!settings.audio ? "voiceOff" : voiceProvider === "vibi" ? "voiceVibi" : voiceProvider ? "voiceVox" :
     checkingAI ? "voiceCheck" : "voiceUnavailable"];
   if ($("mode-text").textContent !== mode) $("mode-text").textContent = mode;
   if ($("voice-state").textContent !== voice) $("voice-state").textContent = voice;
   $("ai-badge").dataset.state = sharedAI ? "ready" : checkingAI ? "loading" : "idle";
-  $("voice-badge").dataset.state = settings.audio && configuredVox ? "ready" : "idle";
+  $("voice-badge").dataset.state = settings.audio && voiceProvider ? "ready" : "idle";
   $("service-state").textContent = labels[sharedAI ? "serviceReady" : checkingAI ? "availableCheck" : "aiUnavailable"];
 }
 
@@ -106,7 +106,8 @@ async function checkAI() {
     if (response.ok) {
       const availability = await response.json();
       sharedAI = availability.managed === true;
-      configuredVox = availability.voxCpm === true;
+      voiceProvider = availability.vibi === true ? "vibi" : availability.voxCpm === true ? "vox" : "";
+      if (voiceProvider === "vibi") session.estimates.voice = 13000;
     }
   } catch {}
   checkingAI = false;
@@ -135,7 +136,7 @@ function paintMessages() {
 }
 
 function dialogueWait() {
-  const status = session.waitStatus(configuredVox && settings.audio && settings.syncDialogue);
+  const status = session.waitStatus(voiceProvider && settings.audio && settings.syncDialogue);
   if (!status) return "";
   const labels = t();
   const stage = labels[status.stage === "voice" ? "voiceLoading" :
@@ -448,7 +449,7 @@ async function primary() {
     sessionMessage = "";
     session.invite();
   } else if (session.phase === "invite") {
-    if (settings.audio && session.floorKind === "question") {
+    if (settings.audio && voiceProvider !== "vibi" && session.floorKind === "question") {
       const language = session.language;
       openingPlayback = playLine({ ...session.floor, language, text: copy[language].audienceOpening, opening: true });
     }

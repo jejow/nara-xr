@@ -1,5 +1,6 @@
 import { playStreamSpeech, prepareStreamSpeech } from "./stream-speech.js";
 import { canStreamVoice, castOpening } from "./voice-cast.js";
+import { playAudioFile } from "./audio-file.js";
 
 let context;
 let cancelPlayback;
@@ -68,29 +69,7 @@ async function playOpening(path, audio, output, signal, onStart) {
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(5500)]);
   const response = await fetch(path, { signal: deadline });
   if (!response.ok) return false;
-  const buffer = await audio.decodeAudioData(await response.arrayBuffer());
-  if (deadline.aborted) return false;
-
-  const source = audio.createBufferSource();
-  source.buffer = buffer;
-  source.connect(output);
-  let cancel;
-  try {
-    return await new Promise(resolve => {
-      cancel = () => {
-        try { source.stop(); } catch {}
-        resolve(false);
-      };
-      deadline.addEventListener("abort", cancel, { once: true });
-      source.onended = () => resolve(true);
-      source.start();
-      onStart?.();
-    });
-  } finally {
-    deadline.removeEventListener("abort", cancel);
-    source.onended = null;
-    source.disconnect();
-  }
+  return playAudioFile(await response.arrayBuffer(), audio, output, deadline, onStart);
 }
 
 export async function speak(line, getPosition, onStart) {

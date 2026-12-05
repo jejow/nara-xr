@@ -1,7 +1,11 @@
+import { playAudioFile } from "./audio-file.js";
+
 const sampleRate = 48000;
 const initialBytes = sampleRate * 2 * .12;
 const blockBytes = sampleRate * 2 * .04;
 const byteLimit = sampleRate * 2 * 120;
+const encodedByteLimit = 2 * 1024 * 1024;
+const encodedType = "audio/mpeg";
 const prepared = new WeakMap();
 const rendered = new WeakMap();
 
@@ -16,18 +20,22 @@ async function openSpeech(line, controller, sessionSignal) {
       body: JSON.stringify({ text: line.text, language: line.language, speech: line.speech }),
       signal: AbortSignal.any(signals)
     });
-    if (!response.ok || !response.body || !response.headers.get("Content-Type")?.startsWith("application/octet-stream") ||
-        Number(response.headers.get("X-Nara-Sample-Rate")) !== sampleRate) {
+    const type = response.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase();
+    const encoded = type === encodedType && line.speech.provider === "vibi";
+    const pcm = type === "application/octet-stream" && Number(response.headers.get("X-Nara-Sample-Rate")) === sampleRate;
+    if (!response.ok || !response.body || (!encoded && !pcm)) {
       await response.body?.cancel();
       return null;
     }
     reader = response.body.getReader();
-    const bufferFull = response.headers.get("X-Nara-Audio-Buffer") === "full";
+    const bufferFull = encoded || response.headers.get("X-Nara-Audio-Buffer") === "full";
+    const limit = encoded ? encodedByteLimit : byteLimit;
     const prefix = [];
     let bytes = 0;
     while (bufferFull || bytes < initialBytes) {
       const { done, value } = await reader.read();
       if (done) {
+        if (encoded && bytes) return { encoded: new Blob(prefix, { type: encodedType }) };
         if (bytes && bytes % 2 === 0) {
           const ready = bufferFull ? [new Uint8Array(await new Blob(prefix).arrayBuffer())] : prefix;
           return { reader, prefix: ready, done: true };
@@ -35,7 +43,7 @@ async function openSpeech(line, controller, sessionSignal) {
         break;
       }
       bytes += value.length;
-      if (bytes > byteLimit) break;
+      if (bytes > limit) break;
       prefix.push(value);
     }
     if (!bufferFull && bytes >= initialBytes && bytes <= byteLimit) return { reader, prefix, done: false };
@@ -85,9 +93,16 @@ export async function playStreamSpeech(line, audio, output, controller, onStart)
   let timer, started = false;
   let nextTime = 0;
   try {
-    const opened = cached ? { reader: cached.stream().getReader(), prefix: [], done: false } : await load.opened;
+    const opened = cached ? cached.type === encodedType ? { encoded: cached } :
+      { reader: cached.stream().getReader(), prefix: [], done: false } : await load.opened;
     reader = opened?.reader;
     if (!opened || signal.aborted) return false;
+    if (opened.encoded) {
+      return await playAudioFile(await opened.encoded.arrayBuffer(), audio, output, signal, () => {
+        if (!cached) rendered.set(line.speech, opened.encoded);
+        onStart?.();
+      });
+    }
     const watch = (ms = 6000) => {
       clearTimeout(timer);
       timer = setTimeout(() => controller.abort(), ms);

@@ -2,8 +2,7 @@ import { getStore } from "@netlify/blobs";
 import { handleTurn } from "../../src/api.js";
 import { reserveDailyTurn } from "../quota.mjs";
 import { readManagedKey } from "../managed.mjs";
-import { authorizeSpeech } from "../speech.mjs";
-import { readVoxConfig } from "../voxcpm.mjs";
+import { authorizeSpeech, readSpeechConfig } from "../speech.mjs";
 
 export const config = {
   path: "/api/turn",
@@ -11,10 +10,11 @@ export const config = {
 };
 
 export default async function turn(request) {
-  const [managedKey, vox] = request.method === "POST" ? await Promise.all([readManagedKey(), readVoxConfig()]) : ["", null];
+  const [managedKey, speech] = request.method === "POST"
+    ? await Promise.all([readManagedKey(), readSpeechConfig()]) : ["", null];
   return handleTurn(request, fetch, {
     managedKey,
-    speechGrant: (...args) => authorizeSpeech(vox, ...args),
+    speechGrant: (...args) => authorizeSpeech(speech, ...args),
     reserveManaged: () => reserveDailyTurn(getStore({ name: "nara-shared-ai", consistency: "strong" }))
   });
 }

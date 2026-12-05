@@ -1,6 +1,5 @@
 import { getStore } from "@netlify/blobs";
-import { streamSpeech } from "../speech.mjs";
-import { readVoxConfig } from "../voxcpm.mjs";
+import { readSpeechConfig, streamSpeech } from "../speech.mjs";
 import { reserveDailyTurn } from "../quota.mjs";
 
 export const config = {
@@ -9,6 +8,10 @@ export const config = {
 };
 
 export default async function speech(request) {
-  return streamSpeech(request, await readVoxConfig(), () =>
-    reserveDailyTurn(getStore({ name: "nara-shared-speech", consistency: "strong" })));
+  const voice = await readSpeechConfig();
+  const trial = voice?.provider === "vibi";
+  return streamSpeech(request, voice, () => reserveDailyTurn(
+    getStore({ name: trial ? "nara-vibi-trial" : "nara-shared-speech", consistency: "strong" }),
+    trial ? { limit: 6 } : undefined
+  ));
 }

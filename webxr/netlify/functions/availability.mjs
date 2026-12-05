@@ -1,10 +1,11 @@
 import { turnAvailability } from "../../src/api.js";
 import { readManagedKey } from "../managed.mjs";
-import { readVoxConfig } from "../voxcpm.mjs";
+import { readSpeechConfig } from "../speech.mjs";
 
 export const config = { path: "/api/availability", method: "GET" };
 
 export default async function availability() {
-  const [key, vox] = await Promise.all([readManagedKey(), readVoxConfig()]);
-  return turnAvailability(key, Boolean(vox));
+  const [key, speech] = await Promise.all([readManagedKey(), readSpeechConfig()]);
+  const vibi = speech?.provider === "vibi";
+  return turnAvailability(key, Boolean(speech) && !vibi, vibi);
 }

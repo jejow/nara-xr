@@ -3,15 +3,17 @@ import { pipeline } from "node:stream/promises";
 import { defineConfig } from "vite";
 import { handleTurn, turnAvailability } from "./src/api.js";
 import { authorizeSpeech, streamSpeech } from "./netlify/speech.mjs";
+import { vibiConfig } from "./netlify/vibi.mjs";
 import { voxConfig } from "./netlify/voxcpm.mjs";
 
 async function api(req, res, next) {
   const path = req.url?.split("?")[0];
   if (!["/api/turn", "/api/availability", "/api/speech"].includes(path)) return next();
   const managedKey = process.env.NARA_AISUBS_API_KEY?.trim();
-  const vox = voxConfig();
+  const voice = vibiConfig() || voxConfig();
+  const vibi = voice?.provider === "vibi";
   if (path === "/api/availability" && req.method === "GET") {
-    const output = turnAvailability(managedKey, Boolean(vox));
+    const output = turnAvailability(managedKey, Boolean(voice) && !vibi, vibi);
     res.writeHead(output.status, Object.fromEntries(output.headers));
     res.end(await output.text());
     return;
@@ -27,8 +29,8 @@ async function api(req, res, next) {
   }
   try {
     const request = new Request(location, options);
-    const output = path === "/api/speech" ? await streamSpeech(request, vox, () => true) :
-      await handleTurn(request, fetch, { managedKey, speechGrant: (...args) => authorizeSpeech(vox, ...args) });
+    const output = path === "/api/speech" ? await streamSpeech(request, voice, () => true) :
+      await handleTurn(request, fetch, { managedKey, speechGrant: (...args) => authorizeSpeech(voice, ...args) });
     res.writeHead(output.status, Object.fromEntries(output.headers));
     if (output.body) await pipeline(Readable.fromWeb(output.body), res);
     else res.end();

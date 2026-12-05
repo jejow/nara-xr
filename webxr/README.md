@@ -77,6 +77,8 @@ Server mengirim arahan ekspresi bersama teks dialog ke VoxCPM2. Browser memainka
 
 Enam puluh klip sintetis Supertonic 3 menjadi masukan referensi bagi VoxCPM2. Bank referensi menyimpan satu klip per avatar dan bahasa. [Model Supertonic 3](https://huggingface.co/supertone-oss-archive/supertonic-3)
 
+Untuk uji suara Vibi, set variabel server `NARA_VIBI_API_KEY` pada deploy yang ingin diuji. Netlify meminta MP3 Eleven v4 Turbo dengan satu ID suara tetap per NPC dan bahasa dari `netlify/vibi-voices.json`. Browser memainkan ulang klip dari memori sesi. Deploy Vibi memakai batas bersama enam sintesis per hari WIB untuk menjaga kredit uji. [Dokumentasi Vibi](https://vibi.pro/docs/tts/text-to-speech)
+
 ```powershell
 npm run build:netlify
 npx netlify-cli@27.20.1 dev --offline
