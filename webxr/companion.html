@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#121318">
+  <title>NARA | Panel Pendamping</title>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-inner">
+      <a class="brand" href="/" aria-label="NARA"><span class="brandmark" aria-hidden="true"></span><span>NARA</span></a>
+      <span class="top-divider"></span><span class="top-name" data-companion-copy="panel"></span>
+    </div>
+  </header>
+  <main class="shell companion-shell">
+    <div class="companion-heading">
+      <h1 data-companion-copy="panel"></h1>
+      <span id="companion-connection" class="mode-tag" role="status" hidden></span>
+    </div>
+    <div id="companion-entry" class="companion-entry">
+      <form id="companion-create" class="card companion-card">
+        <h2 data-companion-copy="create"></h2>
+        <label class="field"><span data-companion-copy="name"></span><input id="create-name" maxlength="56" required></label>
+        <button class="button primary" type="submit" data-companion-copy="create"></button>
+      </form>
+      <form id="companion-join" class="card companion-card">
+        <h2 data-companion-copy="joinPanel"></h2>
+        <p class="subtle" data-companion-copy="joinHelp"></p>
+        <div class="form-row">
+          <label><span data-companion-copy="code"></span><input id="join-code" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>
+          <label><span data-companion-copy="name"></span><input id="join-name" maxlength="56" required></label>
+        </div>
+        <button class="button alt" type="submit" data-companion-copy="joinPanel"></button>
+      </form>
+    </div>
+    <p id="companion-notice" class="companion-note subtle" role="status" hidden></p>
+    <div id="companion-session" hidden>
+      <section class="card companion-share">
+        <div class="companion-code">
+          <span class="subtle" data-companion-copy="code"></span>
+          <strong id="companion-code"></strong>
+        </div>
+        <p class="subtle" data-companion-copy="shareHelp"></p>
+        <div class="companion-actions">
+          <button class="button alt" id="companion-copy" type="button" data-companion-copy="copyLink"></button>
+          <button class="button quiet" id="companion-leave" type="button" data-companion-copy="leave"></button>
+        </div>
+      </section>
+      <div class="companion-workspace">
+        <section class="card companion-card">
+          <h2 data-companion-copy="monitors"></h2>
+          <ul class="device-list" id="companion-devices"></ul>
+        </section>
+        <div class="companion-detail">
+          <section class="card companion-card" id="companion-empty">
+            <h2 data-companion-copy="waiting"></h2>
+            <p class="subtle" data-companion-copy="noTarget"></p>
+          </section>
+          <div id="companion-presenter" class="companion-detail" hidden>
+            <section class="card companion-card" aria-labelledby="companion-presenter-name">
+              <div class="card-top">
+                <h2 id="companion-presenter-name"></h2>
+                <span class="mode-tag" id="companion-mode"></span>
+              </div>
+              <figure class="companion-preview">
+                <img id="companion-slide-image" alt="" hidden>
+                <p id="companion-no-slide" class="subtle" data-companion-copy="noSlide"></p>
+              </figure>
+              <p class="companion-deck-title" id="companion-deck-title"></p>
+              <dl class="companion-facts">
+                <div><dt data-companion-copy="room"></dt><dd id="companion-room"></dd></div>
+                <div><dt data-companion-copy="phase"></dt><dd id="companion-phase"></dd></div>
+                <div><dt data-companion-copy="slide"></dt><dd id="companion-slide"></dd></div>
+                <div><dt data-companion-copy="remaining"></dt><dd id="companion-clock"></dd></div>
+              </dl>
+              <p id="companion-mic" class="subtle"></p>
+              <div id="companion-caption" class="companion-caption" hidden>
+                <strong id="companion-speaker"></strong>
+                <p id="companion-dialogue"></p>
+              </div>
+            </section>
+            <form id="companion-upload" class="card companion-card">
+              <div class="card-top"><h2 data-companion-copy="uploadTitle"></h2><span class="subtle" data-companion-copy="fileLimit"></span></div>
+              <label class="field"><span data-companion-copy="file"></span><input id="companion-file" type="file" required></label>
+              <progress id="companion-progress" max="100" value="0" hidden></progress>
+              <p id="companion-upload-status" class="subtle" role="status" hidden></p>
+              <button class="button primary" id="companion-send" type="submit" data-companion-copy="upload"></button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+  <script type="module" src="/src/companion-panel.js"></script>
+</body>
+</html>

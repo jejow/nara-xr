@@ -1,3 +1,5 @@
+import { deckExtension, imageExtensions, maxDeckBytes } from "./companion-protocol.js";
+
 export const sampleDeck = {
   title: "Contoh presentasi NARA",
   pages: [
@@ -8,7 +10,6 @@ export const sampleDeck = {
 };
 
 const maxPages = 60;
-const maxFile = 35 * 1024 * 1024;
 const localName = (tag) => tag.split(":").at(-1);
 const all = (node, name) => node ? Array.from(node.getElementsByTagName("*")).filter(el => el.localName === name) : [];
 const first = (node, name) => all(node, name)[0];
@@ -37,10 +38,18 @@ function artwork(width = 1280, height = 720) {
   return canvas;
 }
 
-function imageBlob(canvas) {
-  return new Promise((resolve, reject) => canvas.toBlob(
-    blob => blob ? resolve(blob) : reject(new Error("Pratinjau gambar gagal dibuat.")), "image/jpeg", .85
-  ));
+async function imageBlob(canvas) {
+  // HTMLCanvasElement.toBlob may wait for an idle callback while immersive XR is rendering.
+  if (typeof OffscreenCanvas === "function" && OffscreenCanvas.prototype.convertToBlob) {
+    try {
+      const output = new OffscreenCanvas(canvas.width, canvas.height);
+      output.getContext("2d").drawImage(canvas, 0, 0);
+      return await output.convertToBlob({ type: "image/jpeg", quality: .85 });
+    } catch {}
+  }
+  const data = canvas.toDataURL("image/jpeg", .85);
+  if (!data.startsWith("data:image/jpeg;base64,")) throw new Error("Pratinjau gambar gagal dibuat.");
+  return new Blob([Uint8Array.from(atob(data.split(",")[1]), letter => letter.charCodeAt(0))], { type: "image/jpeg" });
 }
 
 function summarize(text) { return text.replace(/\s+/g, " ").trim().slice(0, 7000); }
@@ -361,12 +370,12 @@ export async function recognizeImage(blob) {
 }
 
 export async function importDeck(file, progress, language, ocr = false) {
-  if (file.size > maxFile) throw new Error(language === "en" ? "Choose a file up to 35 MB." : "Ukuran berkas maksimal 35 MB.");
-  const ext = file.name.toLowerCase().split(".").at(-1);
+  if (file.size > maxDeckBytes) throw new Error(language === "en" ? "Choose a file up to 35 MB." : "Ukuran berkas maksimal 35 MB.");
+  const ext = deckExtension(file.name);
   const data = ext === "pdf" ? await pdfPages(file, progress) :
     ext === "pptx" ? await pptxPages(file, progress) :
     ext === "ppt" ? await binaryPages(file, progress) :
-    ["jpg", "jpeg", "png", "webp", "gif", "bmp", "avif"].includes(ext) ? await photoPage(file, progress, ocr) : null;
+    imageExtensions.includes(ext) ? await photoPage(file, progress, ocr) : null;
   if (!data?.pages.length) throw new Error(language === "en" ? "Choose PPTX, PPT, PDF, or an image." : "Pilih berkas PPTX, PPT, PDF, atau gambar.");
   return { ...data, title: file.name.replace(/\.[^.]+$/, ""), format: ext };
 }

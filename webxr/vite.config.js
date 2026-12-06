@@ -1,13 +1,19 @@
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import { handleTurn, turnAvailability } from "./src/api.js";
 import { authorizeSpeech, streamSpeech } from "./netlify/speech.mjs";
 import { elevenLabsConfig } from "./netlify/elevenlabs.mjs";
+import { handleCompanion } from "./netlify/companion.mjs";
+import { createMemoryStore } from "./netlify/companion-memory.mjs";
+
+const companionStore = createMemoryStore();
 
 async function api(req, res, next) {
   const path = req.url?.split("?")[0];
-  if (!["/api/turn", "/api/availability", "/api/speech"].includes(path)) return next();
+  const companionPath = ["/api/companion", "/api/companion/pair"].includes(path);
+  if (!companionPath && !["/api/turn", "/api/availability", "/api/speech"].includes(path)) return next();
   const managedKey = process.env.NARA_AISUBS_API_KEY?.trim();
   const voice = elevenLabsConfig(process.env.ELEVENLABS_API_KEY);
   if (path === "/api/availability" && req.method === "GET") {
@@ -27,7 +33,8 @@ async function api(req, res, next) {
   }
   try {
     const request = new Request(location, options);
-    const output = path === "/api/speech" ? await streamSpeech(request, voice, () => true) :
+    const output = companionPath ? await handleCompanion(request, companionStore) :
+      path === "/api/speech" ? await streamSpeech(request, voice, () => true) :
       await handleTurn(request, fetch, { managedKey, speechGrant: (...args) => authorizeSpeech(voice, ...args) });
     res.writeHead(output.status, Object.fromEntries(output.headers));
     if (output.body) await pipeline(Readable.fromWeb(output.body), res);
@@ -42,7 +49,10 @@ async function api(req, res, next) {
 
 export default defineConfig({
   worker: { format: "es" },
-  build: { outDir: "dist/client", chunkSizeWarningLimit: 620 },
+  build: { outDir: "dist/client", chunkSizeWarningLimit: 620, rollupOptions: { input: {
+    main: fileURLToPath(new URL("./index.html", import.meta.url)),
+    companion: fileURLToPath(new URL("./companion.html", import.meta.url))
+  } } },
   plugins: [{
     name: "nara-turn",
     configureServer(server) { server.middlewares.use(api); },

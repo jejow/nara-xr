@@ -3,6 +3,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { Audience, loadMotions } from "./audience.js";
 import { HeadsetPanel, dialogueTexture } from "./hud.js";
 import { RoomWalk, readThumbstick, walkingStep } from "./locomotion.js";
+import { openSlideImage } from "./slide-image.js";
 
 const walkKeys = new Set(["KeyW", "KeyA", "KeyS", "KeyD"]);
 
@@ -24,13 +25,6 @@ function canvasForSlide() {
   const image = document.createElement("canvas");
   image.width = 1280; image.height = 720;
   return image;
-}
-
-function imageFrom(page) {
-  const image = new Image();
-  const transient = page.blob && URL.createObjectURL(page.blob);
-  image.src = transient || page.src;
-  return image.decode().then(() => image).finally(() => { if (transient) URL.revokeObjectURL(transient); });
 }
 
 export class Classroom {
@@ -312,14 +306,16 @@ export class Classroom {
     this.slide = page;
     const ctx = this.slideCanvas.getContext("2d");
     if (!page) return;
-    imageFrom(page).then(image => {
-      if (page !== this.slide) return;
-      ctx.fillStyle = "#f7f8fc";
-      ctx.fillRect(0, 0, 1280, 720);
-      const scale = Math.min(1280 / image.width, 720 / image.height);
-      const width = image.width * scale, height = image.height * scale;
-      ctx.drawImage(image, (1280 - width) / 2, (720 - height) / 2, width, height);
-      this.slideTexture.needsUpdate = true;
+    openSlideImage(page).then(image => {
+      try {
+        if (page !== this.slide) return;
+        ctx.fillStyle = "#f7f8fc";
+        ctx.fillRect(0, 0, 1280, 720);
+        const scale = Math.min(1280 / image.width, 720 / image.height);
+        const width = image.width * scale, height = image.height * scale;
+        ctx.drawImage(image, (1280 - width) / 2, (720 - height) / 2, width, height);
+        this.slideTexture.needsUpdate = true;
+      } finally { image.close?.(); }
     }).catch(() => {});
   }
 

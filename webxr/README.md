@@ -19,7 +19,16 @@ npm run dev
 
 Buka URL HTTPS di browser headset, pilih kelas dan materi, lalu tekan **Masuk VR**. Gunakan thumbstick kiri untuk berjalan mengikuti arah pandang. Arahkan controller ke panel dan tekan trigger untuk memilih. A memilih aksi utama, B atau Y maju slide, X mundur. Grip menyalakan atau menghentikan mikrofon. Tekan thumbstick untuk memusatkan panel.
 
-Pilih berkas materi sebelum masuk VR. Panel di headset menyediakan mikrofon, papan ketik, kontrol suara, dan tombol untuk memusatkan panel.
+Pilih berkas materi di headset atau kirim dari Panel Pendamping. Panel di headset menyediakan mikrofon, papan ketik, kontrol suara, dan tombol untuk memusatkan panel.
+
+## Panel Pendamping
+
+1. Di laptop, HP, atau tablet, buka **Perangkat → Panel Pendamping** dan pilih **Buat sesi**.
+2. Buka alamat NARA yang sama di browser headset. Pilih **Perangkat**, masukkan kode sesi, dan sambungkan sebelum menekan **Masuk VR**. Beri tiap headset nama yang mudah dibedakan.
+3. Klik perangkat tujuan di panel untuk melihat status VR, ruang, fase latihan, waktu tersisa, slide aktif, dan dialog NPC. Pendamping lain dapat bergabung lewat kode atau tautan sesi.
+4. Pilih PPTX, PPT, PDF, atau gambar hingga 35 MB, lalu pilih **Kirim ke perangkat**. Headset bisa memuatnya sambil berada di VR. Jika latihan sedang berlangsung, berkas dimuat setelah headset kembali ke Persiapan.
+
+Kode berlaku tiga jam. Kiriman yang selesai diproses dihapus dari penyimpanan transfer, dan materi yang berhasil dibuka tersimpan di browser headset. Selama pengembangan, Vite menyimpan sesi pendamping di memori proses. Deploy Netlify memakai store privat **nara-companion** untuk sinkronisasi antarperangkat dan pembersihan sesi kedaluwarsa.
 
 ## Materi dan suara
 
@@ -55,7 +64,7 @@ Untuk membangun ulang model IF 110 dan Ruang Seminar dari skrip, jalankan Blende
 & 'C:/Program Files/Blender Foundation/Blender 5.2/blender.exe' -b --python-exit-code 20 -P scripts/export-blender.py -- if110 oxford
 ```
 
-Host `dist/client` dan rute Live AI serta ElevenLabs di origin HTTPS yang sama untuk browser headset. Handler Worker di `dist/server/index.js` menyediakan rute Live AI dengan binding `ASSETS` dan `NARA_AISUBS_API_KEY`. Rute suara tersedia melalui Netlify Functions.
+Host `dist/client` dan rute Live AI, ElevenLabs, serta Panel Pendamping di origin HTTPS yang sama untuk browser headset. Handler Worker di `dist/server/index.js` menyediakan rute Live AI dengan binding `ASSETS` dan `NARA_AISUBS_API_KEY`. Rute suara dan sinkronisasi perangkat tersedia melalui Netlify Functions.
 
 ## Hosting di Netlify
 

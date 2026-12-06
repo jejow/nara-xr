@@ -1,3 +1,5 @@
+import { deckAccept } from "./companion-protocol.js";
+
 export const layout = `
 <header class="topbar">
   <div class="top-inner">
@@ -6,6 +8,7 @@ export const layout = `
     <div class="top-actions">
       <button class="button quiet desktop-help" id="help-button" data-copy="helpButton"></button>
       <button class="button quiet" id="settings-button" data-copy="settings"></button>
+      <button class="button quiet device-button" id="device-button" type="button" data-companion-copy="devices"></button>
       <button class="button vr" id="enter-vr" data-copy="enter" disabled></button>
     </div>
   </div>
@@ -46,7 +49,7 @@ export const layout = `
           <div><h2 data-copy="presentation"></h2><span class="subtle deck-filename" id="deck-filename"></span></div>
           <button class="button alt" type="button" id="pick-deck" data-copy="newDeck"></button>
         </div>
-        <input type="file" id="file" accept=".pptx,.ppt,.pdf,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif" hidden>
+        <input type="file" id="file" accept="${deckAccept}" hidden>
         <div class="deck-body">
           <div class="thumbnails" id="thumbnails" aria-label="Slide"></div>
           <div class="deck-controls">

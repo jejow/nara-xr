@@ -1,4 +1,5 @@
 import "./style.css";
+import "./companion.css";
 import { layout } from "./layout.js";
 import { copy } from "./copy.js";
 import { questionModels } from "./api.js";
@@ -7,15 +8,19 @@ import { sampleDeck, importDeck } from "./deck.js";
 import { PracticeSession } from "./session.js";
 import { audioUnlock, speak, stopVoice, updateVoicePosition, prepareLine, Microphone } from "./speech.js";
 import { canStreamVoice } from "./voice-cast.js";
+import { CompanionError } from "./companion-client.js";
+import { companionCopy, companionMessage } from "./companion-copy.js";
+import { mountPresenterCompanion, presenterDialog } from "./companion-presenter.js";
 
 const app = document.querySelector("#app");
 const pageTitle = document.title;
-app.innerHTML = layout;
+app.innerHTML = layout + presenterDialog;
 const $ = (key) => document.getElementById(key);
 const settings = loadSettings();
 const t = () => copy[settings.language] || copy.id;
 let deck = sampleDeck, pageIndex = 0, viewer, roster = [], profiles = [], importSerial = 0, roomSerial = 0;
 let ready = false, xrAvailable = false, recording = false, micPending = false;
+let inXR = false, translateDevices;
 let sessionMessage = "", roomMessage = "";
 let sharedAI = false, checkingAI = true;
 let voiceProvider = "";
@@ -42,6 +47,7 @@ const session = new PracticeSession({
 function applyCopy() {
   document.documentElement.lang = settings.language;
   for (const node of app.querySelectorAll("[data-copy]")) node.textContent = t()[node.dataset.copy];
+  translateDevices?.();
   $("topic").placeholder = t().topicHint;
   $("summary").placeholder = t().summaryHint;
   $("prev").setAttribute("aria-label", t().previous);
@@ -171,13 +177,14 @@ function phaseView() {
     detail, wait, caption: line?.text, line, review: feedback?.review,
     primary: ready ? primary : "", canType: presenting || answering, canPause: presenting, canSkip: answering || retrying,
     skipLabel: labels[retrying ? "finishPractice" : "skip"],
-    canReplay: settings.audio && canStreamVoice(lastLine) && (answering || phase === "done"), micActive: recording, busy: recording || micPending,
+    canReplay: settings.audio && canStreamVoice(lastLine) && (answering || phase === "done"), micActive: recording,
+    busy: recording || micPending || (phase === "setup" && Boolean(deckProgress)),
     micLabel: micPending ? labels.waitMic : recording ? labels.stopMic : labels.mic, pauseLabel: session.paused ? labels.resume : labels.pause,
     clock: clock(phase === "setup" ? settings.minutes * 60 : session.remaining),
     slide: labels.slide + " " + (pageIndex + 1) + "/" + deck.pages.length,
     labels, draft: $("draft").value, audio: settings.audio,
     speechStyle: phase === "setup" || presenting ? labels[settings.speechStyle === "formal" ? "speechFormal" : "speechCasual"] : "",
-    help: wait || sessionMessage || labels[session.notice] || ""
+    help: deckProgress || wait || sessionMessage || labels[session.notice] || ""
   };
 }
 
@@ -220,8 +227,8 @@ function refresh() {
   $("skip").hidden = !view.canSkip;
   $("skip").textContent = view.skipLabel;
   $("skip").disabled = view.busy;
-  $("pick-deck").disabled = phase !== "setup";
-  $("use-sample").hidden = deck === sampleDeck || phase !== "setup";
+  $("pick-deck").disabled = phase !== "setup" || Boolean(deckProgress);
+  $("use-sample").hidden = deck === sampleDeck || phase !== "setup" || Boolean(deckProgress);
   $("prev").disabled = pageIndex === 0;
   $("next").disabled = pageIndex === deck.pages.length - 1;
   paintMessages();
@@ -442,7 +449,7 @@ async function submit(skip) {
 }
 
 async function primary() {
-  if (micPending || recording) return;
+  if (micPending || recording || deckProgress) return;
   audioUnlock();
   if (session.phase === "setup" && ready && roster.length >= 2) {
     const { shuffle } = await import("./audience.js");
@@ -476,8 +483,11 @@ async function primary() {
 async function action(key) {
   if (key.startsWith("character:")) $("draft").value = ($("draft").value + key.slice(10)).slice(0, 1900);
   else if (key === "delete") $("draft").value = $("draft").value.slice(0, -1);
-  else if (key === "xrstart") audioUnlock();
-  else if (key === "xrend" && recording) return micAction();
+  else if (key === "xrstart") { inXR = true; audioUnlock(); }
+  else if (key === "xrend") {
+    inXR = false;
+    if (recording) return micAction();
+  }
   else if (key === "prev" || key === "next") return moveSlide(pageIndex + (key === "next" ? 1 : -1));
   else if (key === "mic") return micAction();
   else if (key === "audio-toggle") {
@@ -523,6 +533,54 @@ function bindSettings() {
   $("prepare-mic").onclick = preloadMicrophone;
 }
 
+async function loadDeck(source, signal) {
+  const remote = typeof source === "function";
+  const language = settings.language;
+  const companion = companionCopy(language);
+  const id = ++importSerial;
+  deckError = "";
+  deckProgress = (remote ? companion.incoming : t().importing) + "…";
+  refresh();
+  try {
+    const file = remote ? await source((bytes, total) => {
+      deckProgress = companion.incoming + " " + Math.round(bytes / total * 100) + "%";
+      refresh();
+    }) : source;
+    signal?.throwIfAborted();
+    const data = await importDeck(file, (number, limit) => {
+      if (id !== importSerial || signal?.aborted) return;
+      deckProgress = t().importing + " " + number + " / " + limit;
+      refresh();
+    }, language, settings.ocr);
+    signal?.throwIfAborted();
+    if (id !== importSerial) return;
+    deck = data;
+    deckProgress = "";
+    writeLocal("deck", data).catch(() => {});
+    moveSlide(0, true);
+  } catch (error) {
+    if (id === importSerial) {
+      deckProgress = "";
+      if (!signal?.aborted) deckError = error instanceof CompanionError ? companionMessage(error, companion) : error.message;
+      refresh();
+    }
+    throw error;
+  }
+}
+
+function companionActivity() {
+  const phase = session.phase;
+  return {
+    phase, room: settings.room, xr: inXR, ready, mic: recording,
+    loadingDeck: Boolean(deckProgress), paused: session.paused,
+    slide: pageIndex + 1, total: deck.pages.length, title: deck.title,
+    seconds: phase === "setup" ? settings.minutes * 60 : session.remaining,
+    endAt: phase === "presenting" && !session.paused ? Math.round(performance.timeOrigin + session.deadline) : null,
+    speaker: spokenLine?.profile?.label || session.floor?.profile?.label || "",
+    caption: spokenLine?.text || session.caption?.text || ""
+  };
+}
+
 function bindDeck() {
   $("pick-deck").onclick = () => $("file").click();
   $("use-sample").onclick = () => {
@@ -532,31 +590,10 @@ function bindDeck() {
     removeLocal("deck").catch(() => {});
     moveSlide(0, true);
   };
-  $("file").onchange = async () => {
+  $("file").onchange = () => {
     const file = $("file").files[0];
     $("file").value = "";
-    if (!file) return;
-    const id = ++importSerial;
-    deckError = "";
-    deckProgress = t().importing + "…";
-    paintMessages();
-    try {
-      const data = await importDeck(file, (number, limit) => {
-        if (id !== importSerial) return;
-        deckProgress = t().importing + " " + number + " / " + limit;
-        paintMessages();
-      }, settings.language, settings.ocr);
-      if (id !== importSerial) return;
-      deck = data;
-      deckProgress = "";
-      writeLocal("deck", data).catch(() => {});
-      moveSlide(0, true);
-    } catch (error) {
-      if (id !== importSerial) return;
-      deckProgress = "";
-      deckError = error.message;
-      paintMessages();
-    }
+    if (file && session.phase === "setup" && !deckProgress) loadDeck(file).catch(() => {});
   };
 }
 
@@ -605,6 +642,11 @@ function bindEvents() {
 
 async function initialize() {
   bindEvents();
+  translateDevices = mountPresenterCompanion(app, {
+    getLanguage: () => settings.language, getActivity: companionActivity,
+    getPage: () => deck.pages[pageIndex], canReceive: () => session.phase === "setup" && !deckProgress,
+    importFile: loadDeck
+  });
   applyCopy();
   moveSlide(0, true);
   if (navigator.xr?.isSessionSupported) navigator.xr.isSessionSupported("immersive-vr").then(supported => {
