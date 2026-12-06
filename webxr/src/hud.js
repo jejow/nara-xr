@@ -166,13 +166,15 @@ export class HeadsetPanel {
     }
     const detail = escapeCut(v.caption || v.detail, 420);
     lines(g, detail, 944, 5).forEach((line, i) => g.fillText(line, 38, 172 + i * 38));
+    const replayOnAnswer = v.canType && v.canReplay;
     if (v.help) {
       g.fillStyle = soft;
       g.font = "23px Inter, Arial";
-      lines(g, escapeCut(v.help, 130), 535, 2).forEach((line, i) => g.fillText(line, 38, 366 + i * 25));
+      lines(g, escapeCut(v.help, 130), replayOnAnswer ? 330 : 535, 2).forEach((line, i) => g.fillText(line, 38, 366 + i * 25));
     } else if (v.speechStyle) {
       this.button(38, 348, 468, 48, t.speechStyle + " · " + v.speechStyle, "speech-style");
     }
+    if (replayOnAnswer) this.button(383, 348, 196, 48, t.replay, "replay");
     this.button(599, 348, 180, 48, v.audio ? t.mute : t.unmute, "audio-toggle");
     this.button(796, 348, 190, 48, t.recenter, "recenter");
     this.button(38, 408, 210, 73, t.back, "prev");
@@ -183,7 +185,7 @@ export class HeadsetPanel {
     else if (v.canSkip) this.button(744, 408, 242, 73, v.skipLabel, "skip");
     this.button(38, 500, 210, 72, t.exit, "exit");
     if (v.canPause) this.button(264, 500, 210, 72, v.pauseLabel, "pause");
-    else if (v.canType && v.canReplay) this.button(264, 500, 210, 72, t.replay, "replay");
+    else if (v.canEndQuestions && !v.busy) this.button(264, 500, 210, 72, t.endQuestions, "end-questions");
     if (v.canSkip && v.canType) this.button(490, 500, 175, 72, v.skipLabel, "skip");
     if (v.primary && !v.busy) this.button(682, 500, 304, 72, v.primary, "primary", true);
     this.texture.needsUpdate = true;

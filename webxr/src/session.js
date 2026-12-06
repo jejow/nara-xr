@@ -1,4 +1,4 @@
-import { pickQuestionFocus, turnDeadline } from "./api.js";
+import { pickQuestionFocus, rehearsalConversation, turnDeadline } from "./api.js";
 
 const linesIn = (text) => String(text || "").trim().replace(/\s+/g, " ");
 const cut = (text, limit) => linesIn(text).slice(0, limit);
@@ -29,6 +29,7 @@ function pickQuestionSlide(notes, shown, pages, used) {
 export class PracticeSession {
   constructor(options) {
     Object.assign(this, options);
+    this.now ??= () => performance.now();
     this.estimates = { text: 7000, feedback: 22000, voice: 20000 };
     this.reset();
   }
@@ -42,13 +43,13 @@ export class PracticeSession {
     this.activePage = 0;
     this.picks = [];
     this.questionPlans = [];
-    this.round = 0;
+    this.duration = 0;
     this.remaining = 0;
     this.floor = null;
+    this.floorKind = null;
     this.caption = null;
     this.feedback = null;
     this.notice = "";
-    this.followed = false;
     this.paused = false;
   }
 
@@ -64,47 +65,82 @@ export class PracticeSession {
     this.phase = "presenting";
     this.context = { ...options };
     this.deck = deck;
-    this.picks = roster.slice(0, 2);
-    this.remaining = options.minutes * 60;
-    this.deadline = performance.now() + this.remaining * 1000;
+    this.picks = roster.slice();
+    this.duration = options.minutes * 60;
+    this.remaining = this.duration;
+    this.deadline = this.now() + this.duration * 1000;
     this.recordPage(index);
   }
 
+  get discussing() {
+    return this.floorKind === "question" && ["invite", "thinking", "answer", "retry"].includes(this.phase);
+  }
+
+  get clockRunning() {
+    return (this.phase === "presenting" && !this.paused) || this.discussing;
+  }
+
+  updateRemaining() {
+    if (this.clockRunning) this.remaining = Math.max(0, Math.ceil((this.deadline - this.now()) / 1000));
+  }
+
   tick() {
-    if (this.phase === "presenting" && !this.paused) {
-      this.remaining = Math.max(0, Math.ceil((this.deadline - performance.now()) / 1000));
-    }
+    this.updateRemaining();
+    if (this.discussing && this.remaining === 0 && this.phase !== "answer") this.review();
     return this.remaining;
   }
 
   togglePause() {
     if (this.phase !== "presenting") return;
-    if (this.paused) this.deadline = performance.now() + this.remaining * 1000;
-    else this.tick();
+    const now = this.now();
+    if (this.paused) this.deadline += now - this.pausedAt;
+    else {
+      this.updateRemaining();
+      this.pausedAt = now;
+    }
     this.paused = !this.paused;
   }
 
-  addNotes(value) {
+  addNotes(value, slide = this.activePage) {
     const text = cut(value, 1900);
     if (this.phase === "presenting" && text) {
-      this.notes.push({ slide: this.activePage + 1, text });
+      this.notes.push({ slide: slide + 1, text });
       return true;
     }
     return false;
   }
 
+  get questionPreparationSeconds() {
+    const voice = this.syncVoice?.() ? this.estimates.voice : 0;
+    return Math.ceil((this.estimates.text + voice) / 1000);
+  }
+
+  canAsk() {
+    return this.remaining >= Math.max(13, this.questionPreparationSeconds + 9);
+  }
+
   invite() {
+    if (this.phase === "presenting" && this.paused) this.togglePause();
+    this.updateRemaining();
+    const participant = this.picks[this.questionPlans.length];
+    if (!participant || !this.canAsk()) return this.review();
+    this.stop();
     this.caption = null;
-    const participant = this.picks[this.round];
-    if (participant) {
-      this.questionPlans[this.round] ??= {
-        questionFocus: pickQuestionFocus(this.questionPlans.map(plan => plan.questionFocus)),
-        questionAnchorSlide: pickQuestionSlide(this.notes, this.seen, this.deck.pages,
-          this.questionPlans.map(plan => plan.questionAnchorSlide))
-      };
-      return this.begin("question", participant, "invite");
-    }
-    const reviewer = this.picks.at(-1);
+    this.questionPlans.push({
+      questionFocus: pickQuestionFocus(this.questionPlans.map(plan => plan.questionFocus)),
+      questionAnchorSlide: pickQuestionSlide(this.notes, this.seen, this.deck.pages,
+        this.questionPlans.map(plan => plan.questionAnchorSlide))
+    });
+    return this.begin("question", participant, "invite");
+  }
+
+  review(answer = "") {
+    if (this.phase === "answer" && answer) this.turns.at(-1).answer = cut(answer, 1900);
+    this.updateRemaining();
+    this.stop();
+    this.caption = null;
+    this.paused = false;
+    const reviewer = this.floor || this.picks[0];
     if (reviewer) return this.begin("feedback", reviewer, "thinking");
     this.finishSession();
   }
@@ -114,30 +150,35 @@ export class PracticeSession {
   snapshot(kind, who) {
     const material = this.context;
     const final = kind === "feedback";
-    const order = new Set([this.activePage, ...Array.from(this.seen).reverse(), ...this.deck.pages.keys()]);
+    const plan = kind === "question" && this.questionPlans.at(-1);
+    const anchor = plan?.questionAnchorSlide;
+    const shown = [this.activePage, ...Array.from(this.seen).reverse()];
+    const order = new Set(anchor ? [anchor - 1, ...shown] : shown);
+    if (final) for (const page of this.deck.pages.keys()) order.add(page);
     const slideRows = Array.from(order, index => ({
       slide: index + 1, shown: this.seen.has(index), text: linesIn(this.deck.pages[index]?.text)
     })).filter(row => row.text);
     const notes = final ? sampleNotes(this.notes) : this.notes.slice(-12);
-    const questions = this.turns.map(turn => cut(turn.line?.text, 600));
-    const answerBudget = (final ? 5000 : 3200) - questions.reduce((total, question) => total + question.length, 0);
-    const answered = this.turns.filter(turn => turn.answer).length;
-    const perAnswer = Math.min(1900, Math.floor(answerBudget / Math.max(1, answered)));
+    const anchorNote = anchor && this.notes.findLast(note => note.slide === anchor);
+    if (anchorNote && !notes.includes(anchorNote)) {
+      if (notes.length === 12) notes.shift();
+      notes.unshift(anchorNote);
+    }
     return {
       kind,
       language: this.language,
       questionModel: material.questionModel,
       speechStyle: material.speechStyle,
-      ...(kind === "question" && this.questionPlans[this.round]),
+      ...plan,
+      ...(!final && { remainingSeconds: this.remaining,
+        questionTime: this.remaining < this.questionPreparationSeconds + 26 ? "short" : "standard" }),
       speaker: who?.profile?.id ?? who?.profile?.portrait,
       topic: cut(material.topic || this.deck.title, 120),
       summary: cut(material.summary, 1800),
       currentSlide: this.activePage + 1,
       slides: excerpts(slideRows, final ? 5400 : 4200, 1100, 930),
       presentation: excerpts(notes.slice().reverse(), final ? 5000 : 3600, 1900, final ? 1900 : 1200).reverse(),
-      conversation: this.turns.map((turn, index) => ({
-        question: questions[index], answer: cut(turn.answer, perAnswer) || null
-      })),
+      conversation: rehearsalConversation(this.turns.map(turn => ({ question: turn.line.text, answer: turn.answer })), final),
       perspective: who?.profile?.label || ""
     };
   }
@@ -146,18 +187,18 @@ export class PracticeSession {
     if (!this.waiting) return null;
     const { stage, kind, since } = this.waiting;
     const estimate = stage === "text" && kind === "feedback" ? this.estimates.feedback : this.estimates[stage];
-    const remaining = estimate - (performance.now() - since);
+    const remaining = estimate - (this.now() - since);
     const extra = stage === "text" && includeVoice ? this.estimates.voice : 0;
     return { stage, kind, seconds: Math.max(0, Math.ceil((remaining + extra) / 1000)) };
   }
 
   observe(stage, since) {
-    this.estimates[stage] = .7 * this.estimates[stage] + .3 * (performance.now() - since);
+    this.estimates[stage] = .7 * this.estimates[stage] + .3 * (this.now() - since);
   }
 
   async request(kind, who, signal) {
     const language = this.language;
-    const since = performance.now();
+    const since = this.now();
     this.waiting = { stage: "text", kind, since };
     try {
       const response = await fetch("/api/turn", {
@@ -190,7 +231,7 @@ export class PracticeSession {
   }
 
   async trackAudio(audio, kind, signal) {
-    const since = performance.now();
+    const since = this.now();
     this.waiting = { stage: "voice", kind, since };
     const ready = await Promise.resolve(audio).catch(() => false);
     if (signal.aborted) return false;
@@ -222,13 +263,18 @@ export class PracticeSession {
 
   reveal() {
     if (this.phase !== "invite") return;
+    this.updateRemaining();
+    if (!this.remaining) return this.review();
     this.phase = "thinking";
     this.report();
     return this.complete();
   }
 
   retry() {
-    if (this.phase === "retry") return this.begin(this.floorKind, this.floor, "thinking");
+    if (this.phase !== "retry") return;
+    this.updateRemaining();
+    if (this.discussing && !this.canAsk()) return this.review();
+    return this.begin(this.floorKind, this.floor, "thinking");
   }
 
   async complete() {
@@ -248,6 +294,8 @@ export class PracticeSession {
     const line = this.readyLine;
     this.readyLine = null;
     if (this.floorKind === "feedback") return this.finishSession(line);
+    this.updateRemaining();
+    if (!this.remaining) return this.review();
     this.caption = { ...line, seat: this.floor.seat };
     this.turns.push({ line, seat: this.floor.seat, answer: "", kind: this.floorKind });
     this.phase = "answer";
@@ -260,14 +308,7 @@ export class PracticeSession {
     const answer = cut(value, 1900);
     if (!answer && !skipped) return;
     this.turns.at(-1).answer = answer;
-    this.stop();
-    if (!skipped && this.round === 0 && !this.followed && answer.split(/\s+/).length >= 6) {
-      this.followed = true;
-      this.caption = null;
-      return this.begin("followup", this.floor, "invite");
-    }
-    this.round++;
-    this.invite();
+    return this.invite();
   }
 
   finishSession(line = null) {
@@ -277,9 +318,9 @@ export class PracticeSession {
     this.caption = null;
     this.phase = "done";
     this.notice = "";
-    this.feedback = line;
+    this.feedback = line && { ...line, seat: participant?.seat };
     this.report();
     this.finish();
-    if (line) this.play({ ...line, seat: participant?.seat });
+    if (this.feedback) this.play(this.feedback);
   }
 }

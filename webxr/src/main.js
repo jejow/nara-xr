@@ -19,7 +19,7 @@ const $ = (key) => document.getElementById(key);
 const settings = loadSettings();
 const t = () => copy[settings.language] || copy.id;
 let deck = sampleDeck, pageIndex = 0, viewer, roster = [], profiles = [], importSerial = 0, roomSerial = 0;
-let ready = false, xrAvailable = false, recording = false, micPending = false;
+let ready = false, xrAvailable = false, recording = false, micPending = false, recordingSlide = null;
 let inXR = false, translateDevices;
 let sessionMessage = "", roomMessage = "";
 let sharedAI = false, checkingAI = true;
@@ -39,9 +39,9 @@ const microphone = new Microphone(event => {
 const session = new PracticeSession({
   report: refresh, play: playLine, stop: interruptVoice,
   prepare: (line, signal) => settings.audio ? prepareLine(line, signal) : undefined,
-  syncVoice: () => settings.audio && settings.syncDialogue,
+  syncVoice: () => settings.audio && settings.syncDialogue && Boolean(voiceProvider),
   finish: () => writeLocal("lastPractice", { date: Date.now(), deck: deck.title, room: settings.room,
-    time: settings.minutes * 60 - session.remaining, turns: session.turns, feedback: session.feedback }).catch(() => {})
+    time: session.duration - session.remaining, turns: session.turns, feedback: session.feedback }).catch(() => {})
 });
 
 function applyCopy() {
@@ -161,21 +161,22 @@ function phaseView() {
   const presenting = phase === "presenting";
   const answering = phase === "answer";
   const retrying = phase === "retry";
-  const primary = { setup: labels.start, presenting: labels.endTalk, invite: labels.grant,
+  const timeUp = answering && session.remaining === 0 ? labels.answerTimeUp : "";
+  const primary = { setup: labels.start, presenting: session.canAsk() ? labels.endTalk : labels.seeFeedback, invite: labels.grant,
     thinking: session.readyLine ? labels.showText : "", retry: labels.retryAction,
     answer: $("draft").value.trim() ? labels.send : "", done: labels.again }[phase];
   const who = phase === "invite" && session.floor?.profile.label;
   const detail = who ? (settings.language === "id" ? who + " ingin bertanya." : who + " has a question.") : {
-    setup: labels.readyDetail, presenting: labels.presentingDetail
+    setup: labels.readyDetail, presenting: labels.presentingDetail, answer: timeUp
   }[phase] || "";
   const feedback = phase === "done" && session.feedback;
-  const line = (spokenLine?.opening ? session.caption : null) || spokenLine || session.caption ||
-    (feedback && { ...feedback, seat: session.picks.at(-1)?.seat });
+  const line = (spokenLine?.opening ? session.caption : null) || spokenLine || session.caption || feedback;
   const wait = dialogueWait();
   return {
     room: labels[settings.room], title: phase === "thinking" && session.floorKind === "feedback" ? labels.feedback : labels[phase],
     detail, wait, caption: line?.text, line, review: feedback?.review,
-    primary: ready ? primary : "", canType: presenting || answering, canPause: presenting, canSkip: answering || retrying,
+    primary: ready ? primary : "", canType: presenting || answering, canPause: presenting,
+    canSkip: answering || (retrying && !session.discussing), canEndQuestions: session.discussing,
     skipLabel: labels[retrying ? "finishPractice" : "skip"],
     canReplay: settings.audio && canStreamVoice(lastLine) && (answering || phase === "done"), micActive: recording,
     busy: recording || micPending || (phase === "setup" && Boolean(deckProgress)),
@@ -184,7 +185,7 @@ function phaseView() {
     slide: labels.slide + " " + (pageIndex + 1) + "/" + deck.pages.length,
     labels, draft: $("draft").value, audio: settings.audio,
     speechStyle: phase === "setup" || presenting ? labels[settings.speechStyle === "formal" ? "speechFormal" : "speechCasual"] : "",
-    help: deckProgress || wait || sessionMessage || labels[session.notice] || ""
+    help: deckProgress || wait || (inXR && timeUp) || sessionMessage || labels[session.notice] || ""
   };
 }
 
@@ -199,8 +200,8 @@ function refresh() {
   $("phase-title").textContent = view.title;
   $("session").dataset.phase = phase;
   $("timer").textContent = view.clock;
-  $("time-bar").hidden = phase !== "presenting";
-  $("time-bar").max = settings.minutes * 60;
+  $("time-bar").hidden = phase !== "presenting" && !session.discussing;
+  $("time-bar").max = session.duration || settings.minutes * 60;
   $("time-bar").value = session.remaining;
   $("phase-note").hidden = !view.detail || phase === "done";
   $("phase-note").textContent = view.detail;
@@ -212,7 +213,7 @@ function refresh() {
   $("speech-text").textContent = line?.text || "";
   $("primary").hidden = !view.primary || phase === "answer";
   $("primary").textContent = view.primary || "";
-  $("primary").disabled = (phase === "setup" && (!ready || roster.length < 2)) || view.busy;
+  $("primary").disabled = (phase === "setup" && (!ready || !roster.length)) || view.busy;
   $("write-form").hidden = !view.canType;
   $("draft").placeholder = phase === "answer" ? t().typeAnswer : t().typePresentation;
   $("send").textContent = phase === "answer" ? t().send : t().addNote;
@@ -227,6 +228,8 @@ function refresh() {
   $("skip").hidden = !view.canSkip;
   $("skip").textContent = view.skipLabel;
   $("skip").disabled = view.busy;
+  $("end-questions").hidden = !view.canEndQuestions;
+  $("end-questions").disabled = view.busy;
   $("pick-deck").disabled = phase !== "setup" || Boolean(deckProgress);
   $("use-sample").hidden = deck === sampleDeck || phase !== "setup" || Boolean(deckProgress);
   $("prev").disabled = pageIndex === 0;
@@ -234,7 +237,7 @@ function refresh() {
   paintMessages();
   renderReview(view.review);
   renderHistory();
-  viewer?.setDialogue({ raised: ["invite", "thinking"].includes(phase) ? session.floor?.seat : null,
+  viewer?.setDialogue({ raised: session.discussing && ["invite", "thinking"].includes(phase) ? session.floor?.seat : null,
     speaking, speaker: view.line?.seat ?? null, caption: view.line?.text || (phase === "invite" ? view.detail : "") }, view);
 }
 
@@ -311,9 +314,16 @@ function pageTiles() {
   }));
 }
 
+function savePresentationDraft() {
+  if (!session.addNotes($("draft").value)) return false;
+  $("draft").value = "";
+  return true;
+}
+
 function moveSlide(index, force = false) {
   const target = Math.min(deck.pages.length - 1, Math.max(0, index));
   if (pageIndex === target && !force) return;
+  if (pageIndex !== target) savePresentationDraft();
   pageIndex = target;
   $("page-count").textContent = (pageIndex + 1) + " / " + deck.pages.length;
   $("deck-filename").textContent = deck.title;
@@ -407,14 +417,19 @@ async function playLine(line) {
 async function micAction() {
   if (!["presenting", "answer"].includes(session.phase) || micPending) return;
   if (recording) {
+    const slide = recordingSlide;
+    recordingSlide = null;
     recording = false;
     micPending = true;
     sessionMessage = t().waitMic;
     refresh();
     try {
       const transcript = await microphone.finish(settings.language);
-      $("draft").value = [$("draft").value, transcript].filter(Boolean).join(" ").slice(0, 1900);
-      sessionMessage = transcript ? "" : t().noSpeech;
+      if (slide !== null && slide !== session.activePage && session.addNotes(transcript, slide)) sessionMessage = t().noteSaved;
+      else {
+        $("draft").value = [$("draft").value, transcript].filter(Boolean).join(" ").slice(0, 1900);
+        sessionMessage = transcript ? "" : t().noSpeech;
+      }
     } catch { sessionMessage = t().micError; }
     micPending = false;
     refresh();
@@ -426,6 +441,7 @@ async function micAction() {
   refresh();
   try {
     await microphone.start(micAction);
+    recordingSlide = session.phase === "presenting" ? session.activePage : null;
     recording = true;
     sessionMessage = t().listening;
   } catch { sessionMessage = t().micError; }
@@ -435,23 +451,20 @@ async function micAction() {
 
 async function submit(skip) {
   if (micPending || recording) return;
-  if (skip && session.phase === "retry") return session.finishSession();
+  if (skip && session.phase === "retry" && !session.discussing) return session.finishSession();
   const draft = $("draft").value.trim();
   if (session.phase === "answer" && (draft || skip)) {
     $("draft").value = "";
     sessionMessage = "";
     lastLine = null;
     session.answer(draft, skip);
-  } else if (!skip && session.addNotes(draft)) {
-    $("draft").value = "";
-    sessionMessage = t().noteSaved;
-  }
+  } else if (!skip && savePresentationDraft()) sessionMessage = t().noteSaved;
 }
 
 async function primary() {
   if (micPending || recording || deckProgress) return;
   audioUnlock();
-  if (session.phase === "setup" && ready && roster.length >= 2) {
+  if (session.phase === "setup" && ready && roster.length) {
     const { shuffle } = await import("./audience.js");
     if (session.phase !== "setup") return;
     lastLine = null;
@@ -459,10 +472,10 @@ async function primary() {
     $("draft").value = "";
     session.start(pageIndex, shuffle(roster), settings, deck);
   } else if (session.phase === "presenting") {
-    session.addNotes($("draft").value);
+    savePresentationDraft();
     $("draft").value = "";
     sessionMessage = "";
-    session.invite();
+    return session.invite();
   } else if (session.phase === "invite") {
     if (settings.audio && voiceProvider === "vox" && session.floorKind === "question") {
       const language = session.language;
@@ -502,6 +515,12 @@ async function action(key) {
   else if (key === "replay" && lastLine && !recording && !micPending) {
     audioUnlock();
     return playLine(lastLine);
+  } else if (key === "end-questions" && session.discussing && !recording && !micPending) {
+    const draft = $("draft").value;
+    $("draft").value = "";
+    lastLine = null;
+    sessionMessage = "";
+    return session.review(draft);
   } else if (key === "send" || key === "skip") await submit(key === "skip");
   else if (key === "primary") await primary();
   refresh();
@@ -575,7 +594,7 @@ function companionActivity() {
     loadingDeck: Boolean(deckProgress), paused: session.paused,
     slide: pageIndex + 1, total: deck.pages.length, title: deck.title,
     seconds: phase === "setup" ? settings.minutes * 60 : session.remaining,
-    endAt: phase === "presenting" && !session.paused ? Math.round(performance.timeOrigin + session.deadline) : null,
+    endAt: session.clockRunning ? Math.round(performance.timeOrigin + session.deadline) : null,
     speaker: spokenLine?.profile?.label || session.floor?.profile?.label || "",
     caption: spokenLine?.text || session.caption?.text || ""
   };
@@ -628,7 +647,7 @@ function bindEvents() {
     audioUnlock();
     try { await viewer.enter(); } catch { sessionMessage = t().xrUnavailable; refresh(); }
   };
-  for (const key of ["primary", "mic", "pause", "skip", "replay", "prev", "next"]) $(key).onclick = () => action(key);
+  for (const key of ["primary", "mic", "pause", "skip", "replay", "end-questions", "prev", "next"]) $(key).onclick = () => action(key);
   $("draft").oninput = refresh;
   $("write-form").onsubmit = event => { event.preventDefault(); action("send"); };
   addEventListener("keydown", event => {
@@ -670,11 +689,9 @@ async function initialize() {
     refresh();
   }
   setInterval(() => {
-    if (session.phase === "presenting") {
-      const before = session.remaining;
-      session.tick();
-      if (before !== session.remaining) refresh();
-    } else if (session.waiting && dialogueWait() !== $("dialog-wait").textContent) refresh();
+    const before = session.remaining;
+    session.tick();
+    if (before !== session.remaining || (session.waiting && dialogueWait() !== $("dialog-wait").textContent)) refresh();
   }, 245);
 }
 initialize();

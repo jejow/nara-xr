@@ -96,6 +96,7 @@ export const layout = `
           <button class="button alt" id="pause" type="button" hidden></button>
           <button class="button alt" id="replay" type="button" data-copy="replay" hidden></button>
           <button class="button alt" id="skip" type="button" data-copy="skip" hidden></button>
+          <button class="button quiet" id="end-questions" type="button" data-copy="endQuestions" hidden></button>
         </div>
         <section class="review-panel" id="presentation-review" aria-labelledby="review-title" hidden>
           <h3 id="review-title" data-copy="reviewTitle"></h3>

@@ -59,6 +59,16 @@ test("pairs independent devices, merges simultaneous arrivals, and keeps state i
   assert.deepEqual(new Uint8Array(await preview.arrayBuffer()), Uint8Array.of(255, 216, 255, 217));
   await command(headset, "sync", { activity: { phase: "presenting", slide: 3, total: 4, viewId: "slide-three" } });
   assert.equal((await send(tablet, { action: "preview", target: headset.id, image: "slide-two" })).status, 404);
+  const endAt = started + 90000;
+  await command(headset, "sync", { activity: { phase: "answer", seconds: 90, endAt } });
+  const discussion = (await (await command(tablet, "sync")).json()).devices.find(peer => peer.id === headset.id);
+  assert.equal(discussion.activity.phase, "answer");
+  assert.equal(discussion.activity.endAt, endAt);
+  assert.equal(discussion.activity.seconds, null);
+  await command(headset, "sync", { activity: { phase: "thinking", seconds: 75 } });
+  const review = (await (await command(tablet, "sync")).json()).devices.find(peer => peer.id === headset.id);
+  assert.equal(review.activity.endAt, null);
+  assert.equal(review.activity.seconds, 75);
   advance(46000);
   const resumed = await (await command(phone, "sync")).json();
   assert.equal(resumed.devices.find(peer => peer.id === headset.id).online, false);

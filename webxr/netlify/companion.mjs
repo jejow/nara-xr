@@ -14,6 +14,7 @@ const transferId = /^[a-f0-9]{24}$/;
 const previewId = /^[a-zA-Z0-9_-]{1,48}$/;
 const previewImage = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/;
 const phases = new Set(["setup", "presenting", "invite", "thinking", "answer", "retry", "done"]);
+const timedPhases = new Set(["presenting", "invite", "thinking", "answer", "retry"]);
 const rooms = new Set(["university", "if110", "oxford"]);
 const roles = new Set(["presenter", "companion"]);
 const reply = (value, status = 200) => Response.json(value, { status, headers: cache });
@@ -43,13 +44,13 @@ function cleanActivity(value, now) {
   if (!value || typeof value !== "object") return null;
   const phase = phases.has(value.phase) ? value.phase : "setup";
   const seconds = integer(value.seconds, 0, 600);
-  const endAt = integer(value.endAt, now - 60000, now + 601000);
+  const endAt = timedPhases.has(phase) && value.paused !== true ? integer(value.endAt, now - 60000, now + 601000) : null;
   return {
     phase, room: rooms.has(value.room) ? value.room : "university",
     xr: value.xr === true, ready: value.ready === true, mic: value.mic === true,
     loadingDeck: value.loadingDeck === true, paused: value.paused === true,
     slide: integer(value.slide, 1, 60), total: integer(value.total, 1, 60),
-    seconds: phase === "presenting" && !value.paused && endAt ? null : seconds, endAt,
+    seconds: endAt === null ? seconds : null, endAt,
     title: cut(value.title, 130), speaker: cut(value.speaker, 80), caption: cut(value.caption, 420),
     viewId: typeof value.viewId === "string" && previewId.test(value.viewId) ? value.viewId : ""
   };
