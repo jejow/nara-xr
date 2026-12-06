@@ -6,6 +6,8 @@ export const questionModels = [
   { id: "gpt-6.2-sol", label: "GPT-6.2 Sol" },
   { id: "gpt-6.2-astra", label: "GPT-6.2 Astra" },
   { id: feedbackModel, label: "GPT-6.1 Sol" },
+  { id: "gpt-6-sol", label: "GPT-6 Sol" },
+  { id: "gpt-6-astra", label: "GPT-6 Astra" },
   { id: "gpt-5.6-terra", label: "GPT-5.6 Terra" }
 ];
 export const normalizeQuestionModel = value => questionModels.some(model => model.id === value) ? value : defaultQuestionModel;
