@@ -13,7 +13,7 @@ npm ci
 npm run dev
 ```
 
-`npm run build` membuat halaman dan aset di `dist/client` serta handler di `dist/server/index.js`. `npm run preview` menjalankan Live AI dan ElevenLabs di localhost jika variabel server di bagian Netlify tersedia di lingkungan proses.
+`npm run build` membuat halaman dan aset di `dist/client` serta handler di `dist/server/index.js`. `npm run preview` menjalankan Live AI dan Vibi di localhost jika variabel server di bagian Netlify tersedia di lingkungan proses.
 
 ## Headset
 
@@ -36,10 +36,10 @@ Kode berlaku tiga jam. Kiriman yang selesai diproses dihapus dari penyimpanan tr
 - **Pengaturan → Model pertanyaan NPC** menyediakan GPT-6.1 Sol, GPT-6.2 Sol, GPT-6.2 Astra, GPT-6 Sol, GPT-6 Astra, GPT-5.6 Sol, dan GPT-5.6 Terra. Pilihan awalnya GPT-6.1 Sol. Jika permintaan pertanyaan gagal sementara atau melewati batas tunggu, NARA bisa mencoba satu model cadangan, biasanya GPT-5.6 Terra, dalam sisa waktu yang tersedia. GPT-6.1 Sol menyusun saran akhir dengan GPT-6 Astra sebagai cadangan. NARA menampilkan model cadangan yang membuat dialog.
 - Durasi latihan mencakup presentasi dan tanya jawab. Setelah memilih **Mulai tanya jawab**, waktu yang tersisa tetap dihitung dan penanya berganti selama masih cukup waktu untuk satu giliran. Kamu bisa memilih **Akhiri tanya jawab** untuk langsung melihat saran. Jika waktu habis ketika kamu sedang menjawab, selesaikan jawaban untuk melanjutkan ke saran.
 - NPC memakai slide yang sudah ditampilkan, penjelasanmu, dan jawaban sebelumnya. Mereka bisa meminta klarifikasi pada poin yang belum jelas, atau membahas contoh, bukti, dan dampak jika poinnya sudah jelas. Saat waktunya mepet, NPC meminta jawaban singkat. Catatan presentasi tersimpan pada slide asal saat kamu beralih slide.
-- Setelah seluruh tanya jawab selesai, panel **Saran akhir** menampilkan kekuatan, prioritas perbaikan beserta konteks dan langkah konkret, serta latihan berikutnya. Di headset, buka halaman laporan dengan tombol **Sebelumnya** dan **Berikutnya**. ElevenLabs membacakan ringkasan jika layanan suara tersedia.
+- Setelah seluruh tanya jawab selesai, panel **Saran akhir** menampilkan kekuatan, prioritas perbaikan beserta konteks dan langkah konkret, serta latihan berikutnya. Di headset, buka halaman laporan dengan tombol **Sebelumnya** dan **Berikutnya**. Eleven v4 Turbo melalui Vibi membacakan ringkasan jika layanan suara tersedia.
 - Pilih **Formal** atau **Santai di kelas** lewat **Pengaturan → Gaya bicara NPC**. Mode Santai memakai bahasa sehari-hari mahasiswa yang sopan. Di VR, tombol gaya tersedia di panel saat bersiap dan saat presentasi.
-- NARA memakai ElevenLabs Turbo untuk semua dialog. Tiap NPC dipasangkan dengan dua suara dewasa muda dari Voice Library, satu untuk bahasa Indonesia dan satu untuk bahasa Inggris. **Formal** dan **Santai di kelas** mengatur pembawaan suara. [Pemetaan suara 30 mahasiswa](netlify/elevenlabs-cast.json) · [Katalog suara Indonesia](https://json2video.com/ai-voices/elevenlabs/languages/indonesian/) · [Katalog suara Inggris](https://json2video.com/ai-voices/elevenlabs/languages/english/)
-- **Tampilkan dialog saat suara siap** menyelaraskan teks dengan awal streaming audio. Pilih **Tampilkan teks dulu** jika ingin membaca selama audio disiapkan. Estimasi diperbarui dari waktu pemuatan yang teramati.
+- NARA memakai Eleven v4 Turbo melalui Vibi. Tiap NPC punya dua suara dewasa muda dari katalog Vibi, satu untuk bahasa Indonesia dan satu untuk bahasa Inggris. **Formal** dan **Santai di kelas** mengatur pembawaan suara dan tempo. [Pemetaan suara 30 mahasiswa](netlify/elevenlabs-cast.json) · [Katalog suara Vibi](https://vibi.pro/docs/voices/list-shared-voices)
+- **Tampilkan dialog saat suara siap** menyelaraskan teks dengan awal pemutaran suara. Pilih **Tampilkan teks dulu** jika ingin membaca selama audio disiapkan. Estimasi diperbarui dari waktu pemuatan yang teramati.
 - Browser mentranskrip rekaman mikrofon di perangkat. Tinjau atau edit hasilnya sebelum dikirim. Arah suara NPC menyesuaikan posisi dan pandangan pemain. Jika NPC berada di luar pandangan, nama dan teksnya muncul di area pandang.
 - Materi, ruang, bahasa, durasi, topik, kamera, sinkronisasi suara, gaya bicara, dan pilihan model pertanyaan tersimpan di browser yang sama.
 
@@ -66,7 +66,7 @@ Untuk membangun ulang model IF 110 dan Ruang Seminar dari skrip, jalankan Blende
 & 'C:/Program Files/Blender Foundation/Blender 5.2/blender.exe' -b --python-exit-code 20 -P scripts/export-blender.py -- if110 oxford
 ```
 
-Host `dist/client` dan rute Live AI, ElevenLabs, serta Panel Pendamping di origin HTTPS yang sama untuk browser headset. Handler Worker di `dist/server/index.js` menyediakan rute Live AI dengan binding `ASSETS` dan `NARA_AISUBS_API_KEY`. Rute suara dan sinkronisasi perangkat tersedia melalui Netlify Functions.
+Host `dist/client` dan rute Live AI, Vibi, serta Panel Pendamping di origin HTTPS yang sama untuk browser headset. Handler Worker di `dist/server/index.js` menyediakan rute Live AI dengan binding `ASSETS` dan `NARA_AISUBS_API_KEY`. Rute suara dan sinkronisasi perangkat tersedia melalui Netlify Functions.
 
 ## Hosting di Netlify
 
@@ -74,9 +74,7 @@ Jalankan dari folder `webxr`. Netlify menyajikan `dist/client` dan menjalankan t
 
 Netlify Functions membaca kunci AISUBS dari **NARA_AISUBS_API_KEY** atau dari entri **aisubs-key** di store privat Netlify Blobs **nara-runtime**.
 
-Netlify Functions membaca kunci ElevenLabs dari **ELEVENLABS_API_KEY** atau entri **elevenlabs-key** di store privat **nara-runtime**. Fungsi `/api/speech` meminta audio PCM 24 kHz langsung dari Eleven v4 Turbo. Browser memutar audio dari posisi NPC saat data pertama siap dan memakai audio yang tersimpan dalam memori sesi untuk pemutaran ulang. Batas bersama fungsi suara adalah 120 permintaan per hari WIB. [API streaming ElevenLabs](https://elevenlabs.io/docs/api-reference/text-to-speech/stream)
-
-Pemetaan 60 suara memerlukan akses Voice Library lewat API. Jika paket Free menolak akses itu, NARA memakai 10 suara bawaan ElevenLabs yang sudah diuji dan menampilkan label **Suara bersama**. Default voices dijadwalkan berakhir pada 31 Desember 2026. [Akses API Voice Library](https://elevenlabs.io/docs/eleven-creative/voices/voice-library) · [Jadwal Default voices](https://elevenlabs.io/docs/help-center/product/voices/my-voices/what-are-default-voices)
+Netlify Functions membaca kunci Vibi dari **NARA_VIBI_API_KEY** atau entri **vibi-key** di store privat **nara-runtime**. Fungsi `/api/speech` meminta Eleven v4 Turbo di Vibi dan menunggu klip MP3 sampai selesai. Browser mulai menyiapkan audio saat teks tersedia dan memutarnya dari posisi NPC. Putar ulang memakai klip di memori sesi. Batas bersama fungsi suara adalah 120 permintaan per hari WIB. [Dokumentasi API Vibi](https://vibi.pro/docs/tts/text-to-speech)
 
 ```powershell
 npm run build:netlify

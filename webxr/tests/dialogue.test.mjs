@@ -10,7 +10,7 @@ import { playStreamSpeech, prepareStreamSpeech } from "../src/stream-speech.js";
 import { canStreamVoice } from "../src/voice-cast.js";
 import voiceCast from "../netlify/elevenlabs-cast.json" with { type: "json" };
 import { streamSpeech, authorizeSpeech } from "../netlify/speech.mjs";
-import { elevenLabsConfig, elevenLabsRequest } from "../netlify/elevenlabs.mjs";
+import { vibiConfig, vibiRequest } from "../netlify/vibi.mjs";
 
 const language = "id";
 const text = "Indikator apa yang akan kelompok Anda gunakan?";
@@ -21,7 +21,7 @@ const finalReview = {
     action: "Tambahkan periode pengukuran dan siapa yang melakukan hitungan manual." }],
   nextPractice: "Latih penjelasan metode dengan satu contoh perhitungan."
 };
-const eleven = elevenLabsConfig("test-eleven-key");
+const vibi = vibiConfig("sk_" + "t".repeat(28));
 const post = (route, value) => new Request("https://nara.example" + route, {
   method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(value)
 });
@@ -61,155 +61,133 @@ test("only uses validated suggestions for new questions and grounds follow-ups i
   assert.equal(questionContext({ kind: "followup", questionAnchorSlide: 2, presentation: [slide] }).questionAnchorSlide, undefined);
 });
 
-test("binds 60 different ElevenLabs voices to the 30 NPCs without changing them across styles or seats", () => {
+test("binds 60 different Vibi voices to the 30 NPCs without changing them across styles or seats", () => {
   const voiceIds = new Set();
-  const sharedIds = new Set();
-  const voiceId = request => new URL(request.url).pathname.split("/").at(-2);
+  const voiceId = request => new URL(request.url).pathname.split("/").at(-1);
   assert.equal(Object.keys(voiceCast).length, catalog.entries.length);
   assert.equal(catalog.entries.length, 30);
   for (const profile of catalog.entries) {
     const character = voiceCast[profile.id];
     assert.equal(character.npc, profile.label);
     assert.ok(character.delivery);
-    assert.notEqual(character.id.shared, character.en.shared);
     for (const lang of ["id", "en"]) {
-      const formal = elevenLabsRequest(eleven, text, lang, profile, "formal", "question");
-      const casual = elevenLabsRequest(eleven, text, lang, { id: profile.id, portrait: 99, seat: 11 }, "casual", "question");
-      const shared = elevenLabsRequest(eleven, text, lang, profile, "casual", "question", true);
+      const formal = vibiRequest(text, lang, profile, "formal", "question");
+      const casual = vibiRequest(text, lang, { id: profile.id, portrait: 99, seat: 11 }, "casual", "question");
       assert.equal(voiceId(formal), character[lang].voiceId);
       assert.match(voiceId(formal), /^[a-zA-Z0-9]{20}$/);
       assert.equal(casual.url, formal.url);
       assert.notEqual(casual.payload.text, formal.payload.text);
+      assert.notEqual(casual.payload.voice_settings.speed, formal.payload.voice_settings.speed);
       assert.equal(casual.payload.language_code, lang);
       assert.match(casual.payload.text, /casual classroom conversation\]/);
       assert.ok(casual.payload.text.includes(character.delivery));
       voiceIds.add(voiceId(formal));
-      sharedIds.add(voiceId(shared));
     }
   }
   assert.equal(voiceIds.size, 60);
-  assert.equal(sharedIds.size, 10);
 });
 
-const samplePcm = () => new Response(Uint8Array.of(1, 2, 3, 4), { headers: { "Content-Type": "audio/pcm" } });
+const sampleBytes = Uint8Array.of(73, 68, 51, 1, 2, 3);
+const sampleClip = () => new Response(sampleBytes, { headers: { "Content-Type": "audio/mpeg" } });
 
-test("streams signed ElevenLabs v4 Turbo speech while protecting the NPC, language, delivery and text", async () => {
-  assert.deepEqual(await turnAvailability(undefined, "eleven").json(), { managed: false, elevenLabs: true });
-  assert.deepEqual(await turnAvailability(undefined).json(), { managed: false, elevenLabs: false });
+test("authenticates signed Vibi turns and waits for the MP3 without sending the API key to the audio URL", async () => {
+  assert.deepEqual(await turnAvailability(undefined, "vibi").json(), { managed: false, vibi: true });
+  assert.deepEqual(await turnAvailability(undefined).json(), { managed: false, vibi: false });
   const reply = await handleTurn(post("/api/turn", { kind: "followup", language, speaker: speaker.id, speechStyle: "formal" }),
     () => Response.json({ choices: [{ message: { content: JSON.stringify({ text }) } }] }), {
       managedKey: "sk-" + "t".repeat(15),
-      speechGrant: (...args) => authorizeSpeech(eleven, ...args)
+      speechGrant: (...args) => authorizeSpeech(vibi, ...args)
     });
   const turn = { ...await reply.json(), language };
   assert.equal(canStreamVoice({ ...turn, profile: speaker }), true);
-  assert.ok(!JSON.stringify(turn).includes(eleven.key));
+  assert.ok(!JSON.stringify(turn).includes(vibi.key));
   const attempted = () => assert.fail("Invalid ticket spent quota");
   for (const change of [{ language: "en" }, { text: "Different text" },
-    ...[{ provider: "retired" }, { style: "casual" }, { voice: "Male_Adult_01" }, { kind: "feedback" }]
+    ...[{ provider: "eleven" }, { style: "casual" }, { voice: "Male_Adult_01" }, { kind: "feedback" }]
       .map(fields => ({ speech: { ...turn.speech, ...fields } }))]) {
-    assert.equal((await streamSpeech(post("/api/speech", { ...turn, ...change }), eleven, attempted)).status, 403);
+    assert.equal((await streamSpeech(post("/api/speech", { ...turn, ...change }), vibi, attempted)).status, 403);
   }
-  let quota = 0;
-  const response = await streamSpeech(post("/api/speech", turn), eleven, () => ++quota === 1, (url, options) => {
-    assert.ok(url.endsWith("/" + voiceCast[speaker.id].id.voiceId + "/stream?output_format=pcm_24000"));
-    assert.equal(options.headers["xi-api-key"], eleven.key);
+  let quota = 0, pollCount = 0, submitted = 0;
+  const response = await streamSpeech(post("/api/speech", turn), vibi, () => ++quota === 1, (url, options) => {
+    const address = new URL(url);
+    assert.equal(address.origin, "https://api.vibi.pro");
     assert.equal(options.redirect, "error");
-    const payload = JSON.parse(options.body);
-    assert.equal(payload.model_id, "eleven_v4_turbo");
-    assert.equal(payload.language_code, "id");
-    assert.match(payload.text, /measured and respectful\] /);
-    assert.ok(payload.text.endsWith(text));
-    return samplePcm();
+    if (address.pathname.startsWith("/v1/text-to-speech/")) {
+      submitted++;
+      assert.ok(address.pathname.endsWith("/" + voiceCast[speaker.id].id.voiceId));
+      assert.equal(options.method, "POST");
+      assert.equal(options.headers["xi-api-key"], vibi.key);
+      const payload = JSON.parse(options.body);
+      assert.equal(payload.provider, "elevenlabs");
+      assert.equal(payload.model_id, "eleven_v4_turbo");
+      assert.equal(payload.language_code, "id");
+      assert.match(payload.text, /measured and respectful\] /);
+      assert.ok(payload.text.endsWith(text));
+      return Response.json({ id: "sample-task-1", status: "pending" }, { status: 202 });
+    }
+    if (address.pathname === "/v1/history/sample-task-1") {
+      assert.equal(options.headers["xi-api-key"], vibi.key);
+      if (++pollCount === 1) return Response.json({ status: "processing" });
+      return Response.json({ status: "completed", result: { audio_url: "https://api.vibi.pro/audio/sample.mp3" } });
+    }
+    assert.equal(address.pathname, "/audio/sample.mp3");
+    assert.equal(options.headers, undefined);
+    return sampleClip();
   });
   assert.equal(response.status, 200);
-  assert.equal(response.headers.get("X-Nara-Sample-Rate"), "24000");
-  assert.equal(response.headers.get("X-Nara-Voice-Mode"), "library");
-  assert.deepEqual(new Uint8Array(await response.arrayBuffer()), Uint8Array.of(1, 2, 3, 4));
+  assert.equal(response.headers.get("Content-Type"), "audio/mpeg");
+  assert.deepEqual(new Uint8Array(await response.arrayBuffer()), sampleBytes);
+  assert.equal(pollCount, 2);
+  assert.equal(submitted, 1);
   assert.equal(quota, 1);
 });
 
-test("uses an ElevenLabs shared voice after a free-tier library denial and caches only the plan restriction", async () => {
-  const config = elevenLabsConfig("test-eleven-free-key");
-  const sent = [];
-  let quota = 0;
-  const use = (lang, profile, activeConfig = config) => streamSpeech(post("/api/speech", {
-    text, language: lang, speech: authorizeSpeech(activeConfig, text, lang, profile.id, "casual", "question")
-  }), activeConfig, () => { quota++; return true; }, (url, options) => {
-    sent.push({ url, body: JSON.parse(options.body) });
-    return sent.length === 1 ? Response.json({ detail: { status: "payment_required",
-      message: "Free users cannot use library voices via the API." } }, { status: 402 }) : samplePcm();
+test("rejects audio outside Vibi before fetching it", async () => {
+  const speech = authorizeSpeech(vibi, text, language, speaker.id, "casual", "question");
+  const response = await streamSpeech(post("/api/speech", { text, language, speech }), vibi, () => true, url => {
+    const path = new URL(url).pathname;
+    if (path.startsWith("/v1/text-to-speech/")) return Response.json({ id: "sample-task-2" }, { status: 202 });
+    assert.equal(path, "/v1/history/sample-task-2");
+    return Response.json({ status: "completed", result: { audio_url: "https://example.net/audio/sample.mp3" } });
   });
-  const first = await use("id", speaker);
-  assert.equal(first.headers.get("X-Nara-Voice-Mode"), "shared");
-  assert.equal(first.status, 200);
-  assert.equal((await first.arrayBuffer()).byteLength, 4);
-  assert.equal(sent[0].url, elevenLabsRequest(config, text, "id", speaker, "casual", "question").url);
-  assert.equal(sent[1].url, elevenLabsRequest(config, text, "id", speaker, "casual", "question", true).url);
-  assert.match(sent[1].body.text, /natural Indonesian pronunciation/);
-  const second = await use("en", speaker);
-  assert.equal(second.headers.get("X-Nara-Voice-Mode"), "shared");
-  assert.equal(sent.length, 3);
-  assert.notEqual(sent[2].url, sent[1].url);
-  assert.equal(quota, 2);
-  const replacement = await use("en", speaker, elevenLabsConfig("test-eleven-replacement-key"));
-  assert.equal(replacement.headers.get("X-Nara-Voice-Mode"), "library");
-  assert.equal(sent.length, 4);
+  assert.equal(response.status, 502);
 });
 
-test("does not spend a second synthesis request when ElevenLabs reports an exhausted quota", async () => {
-  const speech = authorizeSpeech(eleven, text, language, speaker.id, "casual", "question");
+test("does not retry synthesis when Vibi reports an exhausted quota", async () => {
+  const speech = authorizeSpeech(vibi, text, language, speaker.id, "casual", "question");
   let calls = 0;
-  const response = await streamSpeech(post("/api/speech", { text, language, speech }), eleven, () => true, () => {
+  const response = await streamSpeech(post("/api/speech", { text, language, speech }), vibi, () => true, () => {
     calls++;
-    return Response.json({ detail: { status: "quota_exceeded" } }, { status: 402 });
+    return Response.json({ error: "insufficient credits" }, { status: 402 });
   });
   assert.equal(response.status, 429);
   assert.equal(calls, 1);
 });
 
-test("plays prefetched 24 kHz PCM and retains the actual voice mode on replay", async t => {
-  const line = { text, language, speech: { provider: "eleven" } };
-  const rate = 24000;
-  const prefix = new Uint8Array(rate * 2 * .12 + 1);
-  prefix[1] = 128;
-  let upstream;
-  const requests = t.mock.method(globalThis, "fetch", async () => new Response(new ReadableStream({
-    start(stream) {
-      upstream = stream;
-      stream.enqueue(prefix);
-    }
-  }), { headers: { "Content-Type": "application/octet-stream", "X-Nara-Sample-Rate": String(rate),
-    "X-Nara-Voice-Mode": "shared" } }));
+test("decodes and replays the prefetched Vibi MP3 with one synthesis request", async t => {
+  const line = { text, language, speech: { provider: "vibi" } };
+  const requests = t.mock.method(globalThis, "fetch", async url => {
+    assert.equal(url, "/api/speech");
+    return sampleClip();
+  });
   const decoded = [];
   const audio = {
-    currentTime: 0,
-    createBuffer(channels, frames, frequency) {
-      const samples = new Float32Array(frames);
-      decoded.push({ rate: frequency, samples });
-      assert.equal(channels, 1);
-      return { duration: frames / frequency, getChannelData: () => samples };
+    decodeAudioData(data) {
+      decoded.push(new Uint8Array(data));
+      return Promise.resolve({ length: 5 });
     },
     createBufferSource() {
-      return { connect() {}, disconnect() {}, start() { setImmediate(() => this.onended?.()); } };
+      return { connect() {}, disconnect() {}, start() { nextTask().then(() => this.onended?.()); } };
     }
   };
   assert.equal(await prepareStreamSpeech(line), true);
-  const started = Promise.withResolvers();
-  const playing = playStreamSpeech(line, audio, {}, new AbortController(), started.resolve);
-  assert.equal(await started.promise, "shared");
-  assert.equal(decoded[0].samples[0], -1);
-  upstream.enqueue(Uint8Array.of(64));
-  upstream.close();
-  assert.equal(await playing, true);
-  const replayStart = decoded.length;
-  assert.equal(await playStreamSpeech(line, audio, {}, new AbortController(), mode => assert.equal(mode, "shared")), true);
-  const replayed = decoded.slice(replayStart).flatMap(({ samples }) => Array.from(samples));
-  assert.equal(replayed.length, rate * .12 + 1);
-  assert.equal(replayed[0], -1);
-  assert.equal(replayed.at(-1), .5);
-  assert.ok(decoded.every(sample => sample.rate === rate));
+  let started = 0;
+  for (let play = 0; play < 2; play++) {
+    assert.equal(await playStreamSpeech(line, audio, {}, new AbortController(), () => started++), true);
+  }
+  assert.equal(started, 2);
   assert.equal(requests.mock.callCount(), 1);
+  assert.deepEqual(decoded, [sampleBytes, sampleBytes]);
 });
 
 test("only the managed live model handles audience turns and consumes its quota", async () => {
@@ -314,7 +292,7 @@ function rehearsal(options = {}) {
 }
 
 test("prefetches live speech and reveals text when the first audio block is ready", async t => {
-  t.mock.method(globalThis, "fetch", async () => Response.json({ text, speech: { provider: "eleven", voice: speaker.id } }));
+  t.mock.method(globalThis, "fetch", async () => Response.json({ text, speech: { provider: "vibi", voice: speaker.id } }));
   const voice = Promise.withResolvers();
   let prepared;
   const { session, played } = rehearsal({ syncVoice: () => true, prepare: line => {
@@ -411,7 +389,7 @@ test("returns written coaching only for final feedback and authorizes only the s
   const managedKey = "sk-" + "t".repeat(15);
   const options = { managedKey, speechGrant: (...args) => {
     assert.equal(args[0], said);
-    return authorizeSpeech(eleven, ...args);
+    return authorizeSpeech(vibi, ...args);
   } };
   const completion = (url, request) => {
     const body = JSON.parse(request.body);

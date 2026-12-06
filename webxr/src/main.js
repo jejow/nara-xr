@@ -23,7 +23,7 @@ let ready = false, xrAvailable = false, recording = false, micPending = false, r
 let inXR = false, translateDevices;
 let sessionMessage = "", roomMessage = "";
 let sharedAI = false, checkingAI = true;
-let elevenReady = false, sharedVoice = false;
+let vibiReady = false;
 let microphoneState = "micIdle", microphonePercent = 0;
 let micWarmScheduled = false;
 let speaking = null, spokenLine = null, lastLine = null, voiceSerial = 0;
@@ -38,7 +38,7 @@ const microphone = new Microphone(event => {
 const session = new PracticeSession({
   report: refresh, play: playLine, stop: interruptVoice,
   prepare: (line, signal) => settings.audio ? prepareLine(line, signal) : undefined,
-  syncVoice: () => settings.audio && settings.syncDialogue && elevenReady,
+  syncVoice: () => settings.audio && settings.syncDialogue && vibiReady,
   finish: () => writeLocal("lastPractice", { date: Date.now(), deck: deck.title, room: settings.room,
     time: session.duration - session.remaining, turns: session.turns, feedback: session.feedback }).catch(() => {})
 });
@@ -75,12 +75,12 @@ function paintViewControls() {
 function paintReadiness() {
   const labels = t();
   const mode = labels[sharedAI ? "aiReady" : checkingAI ? "availableCheck" : "aiUnavailable"];
-  const voice = labels[!settings.audio ? "voiceOff" : sharedVoice ? "voiceElevenShared" : elevenReady ? "voiceEleven" :
+  const voice = labels[!settings.audio ? "voiceOff" : vibiReady ? "voiceVibi" :
     checkingAI ? "voiceCheck" : "voiceUnavailable"];
   if ($("mode-text").textContent !== mode) $("mode-text").textContent = mode;
   if ($("voice-state").textContent !== voice) $("voice-state").textContent = voice;
   $("ai-badge").dataset.state = sharedAI ? "ready" : checkingAI ? "loading" : "idle";
-  $("voice-badge").dataset.state = settings.audio && (elevenReady || sharedVoice) ? "ready" : "idle";
+  $("voice-badge").dataset.state = settings.audio && vibiReady ? "ready" : "idle";
   $("service-state").textContent = labels[sharedAI ? "serviceReady" : checkingAI ? "availableCheck" : "aiUnavailable"];
 }
 
@@ -113,8 +113,8 @@ async function checkAI() {
     if (response.ok) {
       const availability = await response.json();
       sharedAI = availability.managed === true;
-      elevenReady = availability.elevenLabs === true;
-      if (elevenReady) session.estimates.voice = 2000;
+      vibiReady = availability.vibi === true;
+      if (vibiReady) session.estimates.voice = 4200;
     }
   } catch {}
   checkingAI = false;
@@ -148,7 +148,7 @@ function paintMessages() {
 }
 
 function dialogueWait() {
-  const status = session.waitStatus(elevenReady && settings.audio && settings.syncDialogue);
+  const status = session.waitStatus(vibiReady && settings.audio && settings.syncDialogue);
   if (!status) return "";
   const labels = t();
   const stage = labels[status.stage === "voice" ? "voiceLoading" :
@@ -392,12 +392,11 @@ async function playLine(line) {
   spokenLine = line;
   refresh();
   const position = viewer && line.seat != null ? () => viewer.voicePosition(line.seat) : undefined;
-  const heard = await speak(line, position, mode => {
+  const heard = await speak(line, position, () => {
     if (id !== voiceSerial) return;
     speaking = line.seat ?? null;
     spokenLine = line;
-    sharedVoice = mode === "shared";
-    document.title = pageTitle + " · elevenlabs.io";
+    document.title = pageTitle + " · Vibi";
     sessionMessage = "";
     refresh();
   });

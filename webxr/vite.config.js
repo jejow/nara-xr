@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import { handleTurn, turnAvailability } from "./src/api.js";
 import { authorizeSpeech, streamSpeech } from "./netlify/speech.mjs";
-import { elevenLabsConfig } from "./netlify/elevenlabs.mjs";
+import { vibiConfig } from "./netlify/vibi.mjs";
 import { handleCompanion } from "./netlify/companion.mjs";
 import { createMemoryStore } from "./netlify/companion-memory.mjs";
 
@@ -15,7 +15,7 @@ async function api(req, res, next) {
   const companionPath = ["/api/companion", "/api/companion/pair"].includes(path);
   if (!companionPath && !["/api/turn", "/api/availability", "/api/speech"].includes(path)) return next();
   const managedKey = process.env.NARA_AISUBS_API_KEY?.trim();
-  const voice = elevenLabsConfig(process.env.ELEVENLABS_API_KEY);
+  const voice = vibiConfig(process.env.NARA_VIBI_API_KEY);
   if (path === "/api/availability" && req.method === "GET") {
     const output = turnAvailability(managedKey, voice?.provider);
     res.writeHead(output.status, Object.fromEntries(output.headers));

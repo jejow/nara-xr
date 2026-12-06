@@ -1,152 +1,152 @@
 {
   "Female_Adult_01": {
     "npc": "Nadia", "delivery": "warm, quietly curious", "stability": 0.56,
-    "id": { "voiceId": "3AwU3nHsI4YWeBJbz6yn", "name": "Honeypie", "shared": "Sarah" },
-    "en": { "voiceId": "kdmDKE6EkgrWrrykO9Qt", "name": "Alexandra", "shared": "Jessica" }
+    "id": { "voiceId": "3AwU3nHsI4YWeBJbz6yn", "name": "Honeypie" },
+    "en": { "voiceId": "kdmDKE6EkgrWrrykO9Qt", "name": "Alexandra" }
   },
   "Female_Adult_02": {
     "npc": "Maya", "delivery": "gentle, attentive, unhurried", "stability": 0.58,
-    "id": { "voiceId": "TrU3igk19A4aIUi2GAA2", "name": "Velora", "shared": "Matilda" },
-    "en": { "voiceId": "jqcCZkN6Knx8BJ5TBdYR", "name": "Zara", "shared": "Sarah" }
+    "id": { "voiceId": "TrU3igk19A4aIUi2GAA2", "name": "Velora" },
+    "en": { "voiceId": "jqcCZkN6Knx8BJ5TBdYR", "name": "Zara" }
   },
   "Female_Adult_03": {
     "npc": "Sari", "delivery": "bright, friendly, easy conversational pace", "stability": 0.46,
-    "id": { "voiceId": "52LXmmR0nGnIcDs1TL3f", "name": "Anjani", "shared": "Jessica" },
-    "en": { "voiceId": "r1KmysJdVYZjJCm4mL3b", "name": "Jessica", "shared": "Laura" }
+    "id": { "voiceId": "52LXmmR0nGnIcDs1TL3f", "name": "Anjani" },
+    "en": { "voiceId": "r1KmysJdVYZjJCm4mL3b", "name": "Jessica" }
   },
   "Female_Adult_04": {
     "npc": "Dian", "delivery": "composed and analytical", "stability": 0.64,
-    "id": { "voiceId": "gjhfBUoH6DHh0DG1X4u0", "name": "Gavrila", "shared": "Alice" },
-    "en": { "voiceId": "ug7mg45jVbzgYHpQBrw5", "name": "Ash", "shared": "Matilda" }
+    "id": { "voiceId": "gjhfBUoH6DHh0DG1X4u0", "name": "Gavrila" },
+    "en": { "voiceId": "ug7mg45jVbzgYHpQBrw5", "name": "Ash" }
   },
   "Female_Adult_05": {
     "npc": "Kirana", "delivery": "easygoing and observant", "stability": 0.52,
-    "id": { "voiceId": "WAotVoK2Yv2ufjocfYYs", "name": "Siti", "shared": "Laura" },
-    "en": { "voiceId": "yj30vwTGJxSHezdAGsv9", "name": "Jessa", "shared": "Jessica" }
+    "id": { "voiceId": "WAotVoK2Yv2ufjocfYYs", "name": "Siti" },
+    "en": { "voiceId": "yj30vwTGJxSHezdAGsv9", "name": "Jessa" }
   },
   "Female_Adult_06": {
     "npc": "Alma", "delivery": "softly spoken, considerate", "stability": 0.62,
-    "id": { "voiceId": "RbNgJzKAV7jpYJNtCBpj", "name": "Citra", "shared": "Sarah" },
-    "en": { "voiceId": "XcXEQzuLXRU9RcfWzEJt", "name": "Veda Sky", "shared": "Matilda" }
+    "id": { "voiceId": "RbNgJzKAV7jpYJNtCBpj", "name": "Citra" },
+    "en": { "voiceId": "XcXEQzuLXRU9RcfWzEJt", "name": "Veda Sky" }
   },
   "Female_Adult_07": {
     "npc": "Vina", "delivery": "expressive and encouraging", "stability": 0.45,
-    "id": { "voiceId": "JaUVfDrFcfwGIsv8X2kN", "name": "Defasyalala", "shared": "Jessica" },
-    "en": { "voiceId": "PoHUWWWMHFrA8z7Q88pu", "name": "Miranda", "shared": "Sarah" }
+    "id": { "voiceId": "JaUVfDrFcfwGIsv8X2kN", "name": "Defasyalala" },
+    "en": { "voiceId": "PoHUWWWMHFrA8z7Q88pu", "name": "Miranda" }
   },
   "Female_Adult_08": {
     "npc": "Rena", "delivery": "light, friendly and inquisitive", "stability": 0.51,
-    "id": { "voiceId": "BfwyZzLnL4udYd1qYpiN", "name": "Luna", "shared": "Matilda" },
-    "en": { "voiceId": "XfNU2rGpBa01ckF309OY", "name": "Nichalia Schwartz", "shared": "Laura" }
+    "id": { "voiceId": "BfwyZzLnL4udYd1qYpiN", "name": "Luna" },
+    "en": { "voiceId": "XfNU2rGpBa01ckF309OY", "name": "Nichalia Schwartz" }
   },
   "Female_Adult_09": {
     "npc": "Lina", "delivery": "approachable with gentle emphasis", "stability": 0.55,
-    "id": { "voiceId": "DrldqYsaKOiBNak7yH5o", "name": "Damayanti", "shared": "Sarah" },
-    "en": { "voiceId": "EST9Ui6982FZPSi7gCHi", "name": "Elise", "shared": "Jessica" }
+    "id": { "voiceId": "DrldqYsaKOiBNak7yH5o", "name": "Damayanti" },
+    "en": { "voiceId": "EST9Ui6982FZPSi7gCHi", "name": "Elise" }
   },
   "Female_Adult_10": {
     "npc": "Ratri", "delivery": "thoughtful and clearly articulated", "stability": 0.66,
-    "id": { "voiceId": "HnnPtoATgzx4ubChwm24", "name": "Zaak", "shared": "Matilda" },
-    "en": { "voiceId": "lcMyyd2HUfFzxdCaC4Ta", "name": "Lucy", "shared": "Alice" }
+    "id": { "voiceId": "HnnPtoATgzx4ubChwm24", "name": "Zaak" },
+    "en": { "voiceId": "lcMyyd2HUfFzxdCaC4Ta", "name": "Lucy" }
   },
   "Female_Adult_11": {
     "npc": "Tara", "delivery": "lively and direct", "stability": 0.48,
-    "id": { "voiceId": "gmnazjXOFoOcWA59sd5m", "name": "Kira", "shared": "Laura" },
-    "en": { "voiceId": "tnSpp4vdxKPjI9w0GnoV", "name": "Hope", "shared": "Jessica" }
+    "id": { "voiceId": "gmnazjXOFoOcWA59sd5m", "name": "Kira" },
+    "en": { "voiceId": "tnSpp4vdxKPjI9w0GnoV", "name": "Hope" }
   },
   "Female_Adult_12": {
     "npc": "Dewi", "delivery": "steady, practical and relaxed", "stability": 0.63,
-    "id": { "voiceId": "GdyFAZdMpKMBHw5pc1Bu", "name": "Livna", "shared": "Alice" },
-    "en": { "voiceId": "M7ya1YbaeFaPXljg9BpK", "name": "Hannah", "shared": "Sarah" }
+    "id": { "voiceId": "GdyFAZdMpKMBHw5pc1Bu", "name": "Livna" },
+    "en": { "voiceId": "M7ya1YbaeFaPXljg9BpK", "name": "Hannah" }
   },
   "Female_Adult_13": {
     "npc": "Laras", "delivery": "witty, confident, restrained", "stability": 0.49,
-    "id": { "voiceId": "ZF5uWKM2iVvSId3tBCYt", "name": "Lyly", "shared": "Sarah" },
-    "en": { "voiceId": "ZF6FPAbjXT4488VcRRnw", "name": "Amelia", "shared": "Laura" }
+    "id": { "voiceId": "ZF5uWKM2iVvSId3tBCYt", "name": "Lyly" },
+    "en": { "voiceId": "ZF6FPAbjXT4488VcRRnw", "name": "Amelia" }
   },
   "Female_Adult_14": {
     "npc": "Naya", "delivery": "empathetic and calm", "stability": 0.61,
-    "id": { "voiceId": "zd0hd2egR1Q6EzSLTzCp", "name": "Naya", "shared": "Matilda" },
-    "en": { "voiceId": "FVQMzxJGPUBtfz1Azdoy", "name": "Danielle", "shared": "Sarah" }
+    "id": { "voiceId": "zd0hd2egR1Q6EzSLTzCp", "name": "Naya" },
+    "en": { "voiceId": "FVQMzxJGPUBtfz1Azdoy", "name": "Danielle" }
   },
   "Female_Adult_15": {
     "npc": "Mira", "delivery": "quietly engaged with a gentle question inflection", "stability": 0.59,
-    "id": { "voiceId": "19zQpXlAQKHlcmXgXfLr", "name": "Zorin", "shared": "Sarah" },
-    "en": { "voiceId": "NihRgaLj2HWAjvZ5XNxl", "name": "Matilda", "shared": "Alice" }
+    "id": { "voiceId": "19zQpXlAQKHlcmXgXfLr", "name": "Zorin" },
+    "en": { "voiceId": "NihRgaLj2HWAjvZ5XNxl", "name": "Matilda" }
   },
   "Male_Adult_01": {
     "npc": "Raka", "delivery": "confident and conversational", "stability": 0.51,
-    "id": { "voiceId": "q8qwd1jY2jS3AWOBeq25", "name": "Pratama", "shared": "Liam" },
-    "en": { "voiceId": "UgBBYS2sOqTuMpoF3BR0", "name": "Mark", "shared": "Chris" }
+    "id": { "voiceId": "q8qwd1jY2jS3AWOBeq25", "name": "Pratama" },
+    "en": { "voiceId": "UgBBYS2sOqTuMpoF3BR0", "name": "Mark" }
   },
   "Male_Adult_02": {
     "npc": "Dimas", "delivery": "approachable, relaxed and clear", "stability": 0.54,
-    "id": { "voiceId": "lFjzhZHq0NwTRiu2GQxy", "name": "Tri Nugraha", "shared": "Chris" },
-    "en": { "voiceId": "raMcNf2S8wCmuaBcyI6E", "name": "Tyler Kurk", "shared": "Will" }
+    "id": { "voiceId": "lFjzhZHq0NwTRiu2GQxy", "name": "Tri Nugraha" },
+    "en": { "voiceId": "raMcNf2S8wCmuaBcyI6E", "name": "Tyler Kurk" }
   },
   "Male_Adult_03": {
     "npc": "Niko", "delivery": "focused, with a hint of playfulness", "stability": 0.49,
-    "id": { "voiceId": "eESTQeTcGUli0jYysKtx", "name": "Senandika", "shared": "Charlie" },
-    "en": { "voiceId": "UaYTS0wayjmO9KD1LR4R", "name": "Asher", "shared": "Liam" }
+    "id": { "voiceId": "eESTQeTcGUli0jYysKtx", "name": "Senandika" },
+    "en": { "voiceId": "UaYTS0wayjmO9KD1LR4R", "name": "Asher" }
   },
   "Male_Adult_04": {
     "npc": "Arman", "delivery": "laid-back, gentle lower voice", "stability": 0.61,
-    "id": { "voiceId": "WXmGNP5rvPWuO0RYTqfP", "name": "Abysa", "shared": "Will" },
-    "en": { "voiceId": "Z2fsAwk7IblvPhYzfslC", "name": "Davis", "shared": "Charlie" }
+    "id": { "voiceId": "WXmGNP5rvPWuO0RYTqfP", "name": "Abysa" },
+    "en": { "voiceId": "Z2fsAwk7IblvPhYzfslC", "name": "Davis" }
   },
   "Male_Adult_05": {
     "npc": "Bima", "delivery": "soft spoken and interested", "stability": 0.56,
-    "id": { "voiceId": "1ijzBXcD3AIVH8RGMcQd", "name": "Jefri", "shared": "Will" },
-    "en": { "voiceId": "pzxut4zZz4GImZNlqQ3H", "name": "Raju", "shared": "Chris" }
+    "id": { "voiceId": "1ijzBXcD3AIVH8RGMcQd", "name": "Jefri" },
+    "en": { "voiceId": "pzxut4zZz4GImZNlqQ3H", "name": "Raju" }
   },
   "Male_Adult_06": {
     "npc": "Aditya", "delivery": "quick, cheerful and articulate", "stability": 0.43,
-    "id": { "voiceId": "plgKUYgnlZ1DCNh54DwJ", "name": "Dakocan", "shared": "Liam" },
-    "en": { "voiceId": "yl2ZDV1MzN4HbQJbMihG", "name": "Alex", "shared": "Charlie" }
+    "id": { "voiceId": "plgKUYgnlZ1DCNh54DwJ", "name": "Dakocan" },
+    "en": { "voiceId": "yl2ZDV1MzN4HbQJbMihG", "name": "Alex" }
   },
   "Male_Adult_07": {
     "npc": "Galih", "delivery": "measured, curious and precise", "stability": 0.65,
-    "id": { "voiceId": "URAuwR59OqCASDVp35yi", "name": "Ibnu", "shared": "George" },
-    "en": { "voiceId": "rU18Fk3uSDhmg5Xh41o4", "name": "Ryan Kurk", "shared": "Chris" }
+    "id": { "voiceId": "URAuwR59OqCASDVp35yi", "name": "Ibnu" },
+    "en": { "voiceId": "rU18Fk3uSDhmg5Xh41o4", "name": "Ryan Kurk" }
   },
   "Male_Adult_08": {
     "npc": "Rizky", "delivery": "clear, engaged and optimistic", "stability": 0.53,
-    "id": { "voiceId": "JjCMg2oeB7ExbMJUJHSK", "name": "Ginanjar", "shared": "Chris" },
-    "en": { "voiceId": "g14YnDYCsy3k7XLlcKlO", "name": "Todd", "shared": "Liam" }
+    "id": { "voiceId": "JjCMg2oeB7ExbMJUJHSK", "name": "Ginanjar" },
+    "en": { "voiceId": "g14YnDYCsy3k7XLlcKlO", "name": "Todd" }
   },
   "Male_Adult_09": {
     "npc": "Fajar", "delivery": "friendly, patient, and analytical", "stability": 0.59,
-    "id": { "voiceId": "TMvmhlKUioQA4U7LOoko", "name": "Andi", "shared": "Chris" },
-    "en": { "voiceId": "uYkKk3J4lEp7IHQ8CLBi", "name": "Justin", "shared": "Will" }
+    "id": { "voiceId": "TMvmhlKUioQA4U7LOoko", "name": "Andi" },
+    "en": { "voiceId": "uYkKk3J4lEp7IHQ8CLBi", "name": "Justin" }
   },
   "Male_Adult_10": {
     "npc": "Ari", "delivery": "casual, witty and genuinely curious", "stability": 0.44,
-    "id": { "voiceId": "xw0L8SaiU5Mv7xqjcraJ", "name": "Mangili", "shared": "Charlie" },
-    "en": { "voiceId": "q0IMILNRPxOgtBTS4taI", "name": "Drew", "shared": "Will" }
+    "id": { "voiceId": "xw0L8SaiU5Mv7xqjcraJ", "name": "Mangili" },
+    "en": { "voiceId": "q0IMILNRPxOgtBTS4taI", "name": "Drew" }
   },
   "Male_Adult_11": {
     "npc": "Rio", "delivery": "upbeat and easygoing", "stability": 0.47,
-    "id": { "voiceId": "UFHqTMrq8xJwvZqvLPBv", "name": "Rijki", "shared": "Liam" },
-    "en": { "voiceId": "y0s2ExEMuum3muUnA6Zd", "name": "Marcus", "shared": "Chris" }
+    "id": { "voiceId": "UFHqTMrq8xJwvZqvLPBv", "name": "Rijki" },
+    "en": { "voiceId": "y0s2ExEMuum3muUnA6Zd", "name": "Marcus" }
   },
   "Male_Adult_12": {
     "npc": "Bagas", "delivery": "relaxed, grounded, a little gravelly", "stability": 0.64,
-    "id": { "voiceId": "v70fYBHUOrHA3AKIBjPq", "name": "Mahaputra", "shared": "George" },
-    "en": { "voiceId": "WGINef1wh4Hi6O62bfO8", "name": "Luis", "shared": "Charlie" }
+    "id": { "voiceId": "v70fYBHUOrHA3AKIBjPq", "name": "Mahaputra" },
+    "en": { "voiceId": "WGINef1wh4Hi6O62bfO8", "name": "Luis" }
   },
   "Male_Adult_13": {
     "npc": "Satria", "delivery": "direct and thoughtful", "stability": 0.57,
-    "id": { "voiceId": "20ptB7Wn4Q2sMkAxK1qK", "name": "Dhani", "shared": "Chris" },
-    "en": { "voiceId": "4zVVKJJRwoOAAeUwtCQ1", "name": "Aiden", "shared": "Charlie" }
+    "id": { "voiceId": "20ptB7Wn4Q2sMkAxK1qK", "name": "Dhani" },
+    "en": { "voiceId": "4zVVKJJRwoOAAeUwtCQ1", "name": "Aiden" }
   },
   "Male_Adult_14": {
     "npc": "Jati", "delivery": "warm, clear and interested", "stability": 0.5,
-    "id": { "voiceId": "HmwgE8AfbDbaZpgAi4Bn", "name": "Den", "shared": "Will" },
-    "en": { "voiceId": "24EI9FmmGvJruwUi7TJM", "name": "Lowy", "shared": "George" }
+    "id": { "voiceId": "HmwgE8AfbDbaZpgAi4Bn", "name": "Den" },
+    "en": { "voiceId": "24EI9FmmGvJruwUi7TJM", "name": "Lowy" }
   },
   "Male_Adult_15": {
     "npc": "Reza", "delivery": "composed with an expressive question inflection", "stability": 0.55,
-    "id": { "voiceId": "R7biip4PFaCanifKPxe6", "name": "Zandhira", "shared": "Charlie" },
-    "en": { "voiceId": "cBTYF7NiJbR8Bvmdeuse", "name": "Mike", "shared": "Liam" }
+    "id": { "voiceId": "R7biip4PFaCanifKPxe6", "name": "Zandhira" },
+    "en": { "voiceId": "cBTYF7NiJbR8Bvmdeuse", "name": "Mike" }
   }
 }

@@ -19,7 +19,7 @@ try {
   required.push(...avatars.map(id => "avatars/" + id + ".glb"));
   const voices = avatars.flatMap(id => [cast[id]?.id?.voiceId, cast[id]?.en?.voiceId]);
   if (voices.some(id => !/^[A-Za-z0-9]{20}$/.test(id)) || new Set(voices).size !== voices.length) {
-    throw new Error("Setiap avatar memerlukan dua ID suara ElevenLabs yang unik.");
+    throw new Error("Setiap avatar memerlukan dua ID suara ElevenLabs yang unik dari katalog Vibi.");
   }
   const missing = await Promise.all(required.map(async name => {
     const file = await stat(new URL(name, media)).catch(() => null);

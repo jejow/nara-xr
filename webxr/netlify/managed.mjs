@@ -20,4 +20,4 @@ function readManagedValue(blob, variable) {
 }
 
 export const readManagedKey = () => readManagedValue("aisubs-key", "NARA_AISUBS_API_KEY");
-export const readManagedElevenLabsKey = () => readManagedValue("elevenlabs-key", "ELEVENLABS_API_KEY");
+export const readManagedVibiKey = () => readManagedValue("vibi-key", "NARA_VIBI_API_KEY");

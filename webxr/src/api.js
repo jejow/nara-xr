@@ -244,7 +244,7 @@ export async function readRequestJson(request, byteLimit) {
 }
 
 export function turnAvailability(managedKey, voiceProvider) {
-  return json({ managed: isKey(managedKey), elevenLabs: voiceProvider === "eleven" });
+  return json({ managed: isKey(managedKey), vibi: voiceProvider === "vibi" });
 }
 
 export async function handleTurn(request, fetchUpstream = fetch, { managedKey, reserveManaged, speechGrant } = {}) {
