@@ -23,11 +23,10 @@ let ready = false, xrAvailable = false, recording = false, micPending = false, r
 let inXR = false, translateDevices;
 let sessionMessage = "", roomMessage = "";
 let sharedAI = false, checkingAI = true;
-let voiceProvider = "";
+let elevenReady = false, sharedVoice = false;
 let microphoneState = "micIdle", microphonePercent = 0;
 let micWarmScheduled = false;
 let speaking = null, spokenLine = null, lastLine = null, voiceSerial = 0;
-let openingPlayback = null;
 let deckProgress = "", deckError = "", imageUrls = [];
 
 const microphone = new Microphone(event => {
@@ -39,7 +38,7 @@ const microphone = new Microphone(event => {
 const session = new PracticeSession({
   report: refresh, play: playLine, stop: interruptVoice,
   prepare: (line, signal) => settings.audio ? prepareLine(line, signal) : undefined,
-  syncVoice: () => settings.audio && settings.syncDialogue && Boolean(voiceProvider),
+  syncVoice: () => settings.audio && settings.syncDialogue && elevenReady,
   finish: () => writeLocal("lastPractice", { date: Date.now(), deck: deck.title, room: settings.room,
     time: session.duration - session.remaining, turns: session.turns, feedback: session.feedback }).catch(() => {})
 });
@@ -76,13 +75,12 @@ function paintViewControls() {
 function paintReadiness() {
   const labels = t();
   const mode = labels[sharedAI ? "aiReady" : checkingAI ? "availableCheck" : "aiUnavailable"];
-  const voice = labels[!settings.audio ? "voiceOff" : voiceProvider === "eleven" ? "voiceEleven" :
-    voiceProvider === "vibi" ? "voiceVibi" : voiceProvider ? "voiceVox" :
+  const voice = labels[!settings.audio ? "voiceOff" : sharedVoice ? "voiceElevenShared" : elevenReady ? "voiceEleven" :
     checkingAI ? "voiceCheck" : "voiceUnavailable"];
   if ($("mode-text").textContent !== mode) $("mode-text").textContent = mode;
   if ($("voice-state").textContent !== voice) $("voice-state").textContent = voice;
   $("ai-badge").dataset.state = sharedAI ? "ready" : checkingAI ? "loading" : "idle";
-  $("voice-badge").dataset.state = settings.audio && voiceProvider ? "ready" : "idle";
+  $("voice-badge").dataset.state = settings.audio && (elevenReady || sharedVoice) ? "ready" : "idle";
   $("service-state").textContent = labels[sharedAI ? "serviceReady" : checkingAI ? "availableCheck" : "aiUnavailable"];
 }
 
@@ -115,10 +113,8 @@ async function checkAI() {
     if (response.ok) {
       const availability = await response.json();
       sharedAI = availability.managed === true;
-      voiceProvider = availability.elevenLabs === true ? "eleven" : availability.vibi === true ? "vibi" :
-        availability.voxCpm === true ? "vox" : "";
-      if (voiceProvider === "eleven") session.estimates.voice = 2000;
-      else if (voiceProvider === "vibi") session.estimates.voice = 13000;
+      elevenReady = availability.elevenLabs === true;
+      if (elevenReady) session.estimates.voice = 2000;
     }
   } catch {}
   checkingAI = false;
@@ -152,7 +148,7 @@ function paintMessages() {
 }
 
 function dialogueWait() {
-  const status = session.waitStatus(voiceProvider && settings.audio && settings.syncDialogue);
+  const status = session.waitStatus(elevenReady && settings.audio && settings.syncDialogue);
   if (!status) return "";
   const labels = t();
   const stage = labels[status.stage === "voice" ? "voiceLoading" :
@@ -175,7 +171,7 @@ function phaseView() {
     setup: labels.readyDetail, presenting: labels.presentingDetail, answer: timeUp
   }[phase] || "";
   const feedback = phase === "done" && session.feedback;
-  const line = (spokenLine?.opening ? session.caption : null) || spokenLine || session.caption || feedback;
+  const line = spokenLine || session.caption || feedback;
   const wait = dialogueWait();
   const modelStatus = modelNotice();
   return {
@@ -381,34 +377,27 @@ function bootRenderer() {
 function interruptVoice() {
   voiceSerial++;
   stopVoice();
-  openingPlayback = null;
   speaking = null;
   spokenLine = null;
   document.title = pageTitle;
 }
 
 async function playLine(line) {
-  if (!line?.opening) {
-    lastLine = line;
-    if (openingPlayback) {
-      const queuedAt = voiceSerial;
-      await openingPlayback;
-      if (queuedAt !== voiceSerial) return;
-    }
-  }
+  lastLine = line;
   if (!settings.audio || !line?.text) { refresh(); return; }
   interruptVoice();
   const id = voiceSerial;
   const streaming = canStreamVoice(line);
   sessionMessage = streaming && !session.waiting ? t().voiceLoading : "";
-  if (!line.opening) spokenLine = line;
+  spokenLine = line;
   refresh();
   const position = viewer && line.seat != null ? () => viewer.voicePosition(line.seat) : undefined;
-  const heard = await speak(line, position, () => {
+  const heard = await speak(line, position, mode => {
     if (id !== voiceSerial) return;
     speaking = line.seat ?? null;
     spokenLine = line;
-    if (line.speech?.provider === "eleven") document.title = pageTitle + " · elevenlabs.io";
+    sharedVoice = mode === "shared";
+    document.title = pageTitle + " · elevenlabs.io";
     sessionMessage = "";
     refresh();
   });
@@ -416,7 +405,7 @@ async function playLine(line) {
   speaking = null;
   spokenLine = null;
   document.title = pageTitle;
-  sessionMessage = heard || line.opening ? "" : t()[streaming ? "voiceError" : "voiceCaption"];
+  sessionMessage = heard ? "" : t()[streaming ? "voiceError" : "voiceCaption"];
   refresh();
 }
 
@@ -482,13 +471,8 @@ async function primary() {
     $("draft").value = "";
     sessionMessage = "";
     return session.invite();
-  } else if (session.phase === "invite") {
-    if (settings.audio && voiceProvider === "vox" && session.floorKind === "question") {
-      const language = session.language;
-      openingPlayback = playLine({ ...session.floor, language, text: copy[language].audienceOpening, opening: true });
-    }
-    return session.reveal();
-  } else if (session.phase === "thinking") session.showText();
+  } else if (session.phase === "invite") return session.reveal();
+  else if (session.phase === "thinking") session.showText();
   else if (session.phase === "retry") return session.retry();
   else if (session.phase === "answer") return submit(false);
   else if (session.phase === "done") {

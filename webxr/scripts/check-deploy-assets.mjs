@@ -1,5 +1,5 @@
 import { readFile, stat } from "node:fs/promises";
-import { castOpening, castReference } from "../src/voice-cast.js";
+import cast from "../netlify/elevenlabs-cast.json" with { type: "json" };
 
 const media = new URL("../public/media/", import.meta.url);
 const rooms = ["university", "if110", "oxford"];
@@ -17,12 +17,9 @@ try {
     throw new Error("Katalog harus menyediakan minimal 24 avatar dengan ID yang valid.");
   }
   required.push(...avatars.map(id => "avatars/" + id + ".glb"));
-  for (const id of avatars) {
-    const profile = { id };
-    for (const language of ["id", "en"]) {
-      required.push(castReference(profile, language).replace("/media/", ""));
-      required.push(castOpening(profile, language).replace("/media/", ""));
-    }
+  const voices = avatars.flatMap(id => [cast[id]?.id?.voiceId, cast[id]?.en?.voiceId]);
+  if (voices.some(id => !/^[A-Za-z0-9]{20}$/.test(id)) || new Set(voices).size !== voices.length) {
+    throw new Error("Setiap avatar memerlukan dua ID suara ElevenLabs yang unik.");
   }
   const missing = await Promise.all(required.map(async name => {
     const file = await stat(new URL(name, media)).catch(() => null);
@@ -30,7 +27,7 @@ try {
   }));
   const absent = missing.filter(Boolean);
   if (absent.length) throw new Error("Aset belum tersedia: " + absent.join(", "));
-  console.log(`Aset Netlify siap untuk ${rooms.length} ruang dan ${avatars.length} avatar.`);
+  console.log(`Aset Netlify siap untuk ${rooms.length} ruang, ${avatars.length} avatar, dan ${voices.length} pemetaan suara.`);
 } catch (error) {
   console.error("Build Netlify memerlukan public/media. Ekspor aset NARA sesuai README.md.");
   console.error(error.message);

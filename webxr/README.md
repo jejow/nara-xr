@@ -38,7 +38,7 @@ Kode berlaku tiga jam. Kiriman yang selesai diproses dihapus dari penyimpanan tr
 - NPC memakai slide yang sudah ditampilkan, penjelasanmu, dan jawaban sebelumnya. Mereka bisa meminta klarifikasi pada poin yang belum jelas, atau membahas contoh, bukti, dan dampak jika poinnya sudah jelas. Saat waktunya mepet, NPC meminta jawaban singkat. Catatan presentasi tersimpan pada slide asal saat kamu beralih slide.
 - Setelah seluruh tanya jawab selesai, panel **Saran akhir** menampilkan kekuatan, prioritas perbaikan beserta konteks dan langkah konkret, serta latihan berikutnya. Di headset, buka halaman laporan dengan tombol **Sebelumnya** dan **Berikutnya**. ElevenLabs membacakan ringkasan jika layanan suara tersedia.
 - Pilih **Formal** atau **Santai di kelas** lewat **Pengaturan → Gaya bicara NPC**. Mode Santai memakai bahasa sehari-hari mahasiswa yang sopan. Di VR, tombol gaya tersedia di panel saat bersiap dan saat presentasi.
-- Setiap NPC memakai suara ElevenLabs tetap per bahasa berdasarkan ID avatar. Beberapa NPC berbagi suara dari bank suara bawaan. **Formal** dan **Santai di kelas** mengatur cara bicara.
+- NARA memakai ElevenLabs Turbo untuk semua dialog. Tiap NPC dipasangkan dengan dua suara dewasa muda dari Voice Library, satu untuk bahasa Indonesia dan satu untuk bahasa Inggris. **Formal** dan **Santai di kelas** mengatur pembawaan suara. [Pemetaan suara 30 mahasiswa](netlify/elevenlabs-cast.json) · [Katalog suara Indonesia](https://json2video.com/ai-voices/elevenlabs/languages/indonesian/) · [Katalog suara Inggris](https://json2video.com/ai-voices/elevenlabs/languages/english/)
 - **Tampilkan dialog saat suara siap** menyelaraskan teks dengan awal streaming audio. Pilih **Tampilkan teks dulu** jika ingin membaca selama audio disiapkan. Estimasi diperbarui dari waktu pemuatan yang teramati.
 - Browser mentranskrip rekaman mikrofon di perangkat. Tinjau atau edit hasilnya sebelum dikirim. Arah suara NPC menyesuaikan posisi dan pandangan pemain. Jika NPC berada di luar pandangan, nama dan teksnya muncul di area pandang.
 - Materi, ruang, bahasa, durasi, topik, kamera, sinkronisasi suara, gaya bicara, dan pilihan model pertanyaan tersimpan di browser yang sama.
@@ -51,7 +51,7 @@ Kode berlaku tiga jam. Kiriman yang selesai diproses dihapus dari penyimpanan tr
 
 Di setiap ruang, 24 mahasiswa dipilih secara acak dari 30 profil. Busananya mencakup kemeja kasual, jaket ringan, kardigan, jeans, celana panjang, rok, dan beberapa gaya berhijab. Avatar diadaptasi dari Rocketbox dan memakai animasi duduk, bicara, dan angkat tangan NARA. [Rancangan busana dan sumber rig](scripts/campus-cast.json) · [Daftar aset dan lisensi](../docs/ASSETS.md)
 
-Aset WebXR untuk build publik tersedia di `public/media/`. Untuk mengekspor ulang dari repositori, gunakan Blender 5.2 dan Python dengan Pillow, NumPy, serta soundfile. Siapkan tekstur mahasiswa sebelum menjalankan ekspor Blender.
+Aset WebXR untuk build publik tersedia di `public/media/`. Untuk mengekspor ulang dari repositori, gunakan Blender 5.2 dan Python dengan Pillow serta NumPy. Siapkan tekstur mahasiswa sebelum menjalankan ekspor Blender.
 
 ```powershell
 python scripts/campus_avatars.py
@@ -76,7 +76,7 @@ Netlify Functions membaca kunci AISUBS dari **NARA_AISUBS_API_KEY** atau dari en
 
 Netlify Functions membaca kunci ElevenLabs dari **ELEVENLABS_API_KEY** atau entri **elevenlabs-key** di store privat **nara-runtime**. Fungsi `/api/speech` meminta audio PCM 24 kHz langsung dari Eleven v4 Turbo. Browser memutar audio dari posisi NPC saat data pertama siap dan memakai audio yang tersimpan dalam memori sesi untuk pemutaran ulang. Batas bersama fungsi suara adalah 120 permintaan per hari WIB. [API streaming ElevenLabs](https://elevenlabs.io/docs/api-reference/text-to-speech/stream)
 
-Bank suara di `netlify/elevenlabs.mjs` memakai Default voices yang tersedia pada akun proyek saat diuji. ElevenLabs menjadwalkan penonaktifan Default voices pada 31 Desember 2026. [Dokumentasi Default voices](https://elevenlabs.io/docs/help-center/product/voices/my-voices/what-are-default-voices)
+Pemetaan 60 suara memerlukan akses Voice Library lewat API. Jika paket Free menolak akses itu, NARA memakai 10 suara bawaan ElevenLabs yang sudah diuji dan menampilkan label **Suara bersama**. Default voices dijadwalkan berakhir pada 31 Desember 2026. [Akses API Voice Library](https://elevenlabs.io/docs/eleven-creative/voices/voice-library) · [Jadwal Default voices](https://elevenlabs.io/docs/help-center/product/voices/my-voices/what-are-default-voices)
 
 ```powershell
 npm run build:netlify

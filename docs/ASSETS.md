@@ -13,6 +13,6 @@
 | Furnitur kelas universitas | Kelas universitas memakai meja trapesium, rangka baja, kaki karet, dan kursi kain dari model Blender tim. Lebar dan kedalaman meja disesuaikan agar empat baris muat. [Sumber Blender](../assets/blender/Meja-Kursi.blend) |
 | Podium dan monitor | Model Blender dengan panel oak, rangka grafit, permukaan baca miring, monitor slide, dan mikrofon. Serat kayu dibuat secara prosedural. [Skrip pembuat ruang](../tools/nara_prepare_classroom.py) |
 | Fon | Inter 4.1 Regular dan Bold dari The Inter Project Authors, SIL Open Font License 1.1. [Lisensi OFL](../NARA/Assets/FinalProject/Resources/Nara/Fonts/Inter-OFL.txt) · [Rilis upstream](https://github.com/rsms/inter/releases/tag/v4.1) |
-| Referensi suara NPC | Supertonic 3 menghasilkan 60 rekaman acuan karakter dan bahasa untuk sintesis live VoxCPM2. [Model dan lisensi Supertonic 3](https://huggingface.co/supertone-oss-archive/supertonic-3) · [OpenBMB VoxCPM2](https://huggingface.co/openbmb/VoxCPM2) |
+| Suara NPC WebXR | ElevenLabs Turbo menyintesis dialog saat latihan. Setiap profil memiliki pemetaan suara Indonesia dan Inggris serta pembawaan yang sesuai. [Daftar suara](../webxr/netlify/elevenlabs-cast.json) · [ElevenLabs Voice Library](https://elevenlabs.io/docs/eleven-creative/voices/voice-library) |
 
 [Catatan model ruang](../NARA/Assets/FinalProject/Environment/SOURCE.md) menjelaskan adaptasi geometri, proyeksi, dan asal tekstur.
