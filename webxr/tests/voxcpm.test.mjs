@@ -426,6 +426,16 @@ test("offers a live retry when a question fails without inserting a scripted tur
   assert.equal(session.caption.fallbackModel, "GPT-5.6 Terra");
 });
 
+test("shows the provider credit message in the session", async t => {
+  t.mock.method(globalThis, "fetch", async () => Response.json({ error: "credits" }, { status: 502 }));
+  const { session } = rehearsal();
+  session.invite();
+  await session.reveal();
+  assert.equal(session.phase, "retry");
+  assert.match(copy.id[session.notice], /masa aktif layanan AI/);
+  assert.equal(copy.id.credits, "Kredit aset");
+});
+
 test("prioritizes the slide and the explanation the presenter actually gave", () => {
   const pages = Array.from({ length: 60 }, (_, index) => ({ text: `Isi slide ${index + 1}. ` + "Struktur materi. ".repeat(120) }));
   const { session } = rehearsal();

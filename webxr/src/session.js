@@ -220,7 +220,8 @@ export class PracticeSession {
         this.report();
         return { line, voiceReady };
       }
-      this.notice = ["rate", "budget", "timeout", "review", "auth", "credits", "model", "empty", "providerRequest"].includes(result.error) ? result.error :
+      const notice = result.error === "credits" ? "aiCredits" : result.error;
+      this.notice = ["rate", "budget", "timeout", "review", "auth", "aiCredits", "model", "empty", "providerRequest"].includes(notice) ? notice :
         response.status === 429 ? "rate" : "provider";
     } catch (error) {
       if (signal.aborted) return null;
