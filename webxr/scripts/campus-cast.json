@@ -1,0 +1,200 @@
+{
+  "revision": "0943055db6ec570bcef9f2c8b41c9e5467c808f9",
+  "sources": {
+    "Business_Male_06": {
+      "Assets/Avatars/Professions/Business_Male_06/Export/Business_Male_06_facial.fbx": "420211164aff931640a2ff8a7a55f4e5d05e1b87",
+      "Assets/Avatars/Professions/Business_Male_06/Textures/m025_body_color.tga": "cec2659255236a8fc25232ba19073e313921a4c2",
+      "Assets/Avatars/Professions/Business_Male_06/Textures/m025_head_color.tga": "90de47970d57dcb4ff2e8657656b52fb8cbd8217"
+    },
+    "Female_Adult_17": {
+      "Assets/Avatars/Adults/Female_Adult_17/Export/Female_Adult_17_facial.fbx": "320c89d7e7ef34a501d228c2c6906ac9094f3a15",
+      "Assets/Avatars/Adults/Female_Adult_17/Textures/f006_body_color.tga": "9902508406abee3a281fb8d277456976920d68d4",
+      "Assets/Avatars/Adults/Female_Adult_17/Textures/f006_head_color.tga": "9c037ab08fb2b95a6d97123e3c558ea1e4ed9280",
+      "Assets/Avatars/Adults/Female_Adult_17/Textures/f006_opacity_color.tga": "912274783a784715593d8ca4c2132b931f994bbd"
+    },
+    "Male_Adult_16": {
+      "Assets/Avatars/Adults/Male_Adult_16/Export/Male_Adult_16_facial.fbx": "bd48aeaab21b7874d478e6fcf4692be553c6aa01",
+      "Assets/Avatars/Adults/Male_Adult_16/Textures/m019_body_color.tga": "459b042cc353d69bb4d2f1a1186f28e9f5e6b4e7",
+      "Assets/Avatars/Adults/Male_Adult_16/Textures/m019_head_color.tga": "a7bc5e6aa018e5ddcc96fa2303cf395ac1bbe863"
+    },
+    "Male_Adult_17": {
+      "Assets/Avatars/Adults/Male_Adult_17/Export/Male_Adult_17_facial.fbx": "876979cb15d65d7478efc9750f4ff2348712ec02",
+      "Assets/Avatars/Adults/Male_Adult_17/Textures/m022_body_color.tga": "b3ddf7e662510eff72bc06603b53bef6f67c01e2",
+      "Assets/Avatars/Adults/Male_Adult_17/Textures/m022_head_color.tga": "625d89815c5f74ea80a7718849393f7182906e71"
+    },
+    "Male_Adult_18": {
+      "Assets/Avatars/Adults/Male_Adult_18/Export/Male_Adult_18_facial.fbx": "f3057b746621fa4cd709127743f6880ddd52c8fa",
+      "Assets/Avatars/Adults/Male_Adult_18/Textures/m023_body_color.tga": "5bd02815a216aa092c6cd30454aa057ac05242eb",
+      "Assets/Avatars/Adults/Male_Adult_18/Textures/m023_head_color.tga": "1053c0d4b0710a3c0b6c1b8941a93269e6276767"
+    },
+    "Male_Adult_20": {
+      "Assets/Avatars/Adults/Male_Adult_20/Export/Male_Adult_20_facial.fbx": "32354a2f90d2e0876672fa0e003c738bb2100e23",
+      "Assets/Avatars/Adults/Male_Adult_20/Textures/m027_body_color.tga": "7258cf12c5bd20635df1fd443dc21eef27037dad",
+      "Assets/Avatars/Adults/Male_Adult_20/Textures/m027_head_color.tga": "9efe471b09ab2b10bb79c75bfb98d2467e6dcb78"
+    }
+  },
+  "cast": {
+    "Female_Adult_01": {
+      "top": "#a96665",
+      "pants": "#3e5368",
+      "outfit": "Kemeja kasual bata dan jeans indigo"
+    },
+    "Female_Adult_02": {
+      "base": "Female_Adult_14",
+      "top": "#82735f",
+      "pants": "#3b4249",
+      "outfit": "Kardigan moka dan celana arang"
+    },
+    "Female_Adult_03": {
+      "base": "Female_Adult_17",
+      "top": "#637b72",
+      "pants": "#4f6579",
+      "outfit": "Kaos sage dengan dalaman krem dan jeans"
+    },
+    "Female_Adult_04": {
+      "top": "#596259",
+      "pants": "#7f7868",
+      "outfit": "Jaket zaitun dan celana panjang warna pasir"
+    },
+    "Female_Adult_05": {
+      "top": "#789399",
+      "pants": "#37485d",
+      "outfit": "Kemeja luar biru pucat dan jeans gelap"
+    },
+    "Female_Adult_06": {
+      "top": "#566e6b",
+      "scarf": "#c0ac90",
+      "outfit": "Tunik hijau kusam, celana panjang, dan hijab oatmeal"
+    },
+    "Female_Adult_07": {
+      "top": "#67596e",
+      "pants": "#4e5b6e",
+      "outfit": "Jaket plum dan jeans biru"
+    },
+    "Female_Adult_08": {
+      "top": "#8999a2",
+      "pants": "#425c75",
+      "outfit": "Kaos bergambar biru abu-abu dan jeans"
+    },
+    "Female_Adult_09": {
+      "base": "Female_Adult_06",
+      "top": "#71615b",
+      "scarf": "#87949e",
+      "outfit": "Tunik moka dan hijab biru abu-abu"
+    },
+    "Female_Adult_10": {
+      "base": "Female_Adult_06",
+      "top": "#515e75",
+      "scarf": "#ac8290",
+      "outfit": "Tunik biru dan hijab merah muda kusam"
+    },
+    "Female_Adult_11": {
+      "top": "#68574d",
+      "tights": "#353338",
+      "outfit": "Atasan rajut, rok gelap, dan stoking arang"
+    },
+    "Female_Adult_12": {
+      "base": "Female_Adult_08",
+      "top": "#847769",
+      "pants": "#363e49",
+      "outfit": "Kaos taupe dan jeans arang"
+    },
+    "Female_Adult_13": {
+      "top": "#5f6870",
+      "pants": "#596675",
+      "outfit": "Blus abu-abu dengan dalaman gelap dan jeans"
+    },
+    "Female_Adult_14": {
+      "top": "#657a85",
+      "pants": "#485668",
+      "outfit": "Kardigan biru batu dan jeans"
+    },
+    "Female_Adult_15": {
+      "top": "#677582",
+      "tights": "#30353c",
+      "outfit": "Blus biru pucat, rok, dan stoking arang"
+    },
+    "Male_Adult_01": {
+      "base": "Male_Adult_16",
+      "top": "#586e81",
+      "pants": "#586471",
+      "outfit": "Kaos bermotif biru dan jeans batu"
+    },
+    "Male_Adult_02": {
+      "top": "#aa9c81",
+      "pants": "#4b4841",
+      "outfit": "Sweater rajut pasir dan celana cokelat gelap"
+    },
+    "Male_Adult_03": {
+      "base": "Male_Adult_20",
+      "top": "#70605b",
+      "pants": "#465668",
+      "outfit": "Hoodie moka dan jeans"
+    },
+    "Male_Adult_04": {
+      "top": "#434d54",
+      "pants": "#64634d",
+      "outfit": "Jaket arang, kaos biru, dan celana zaitun"
+    },
+    "Male_Adult_05": {
+      "base": "Male_Adult_17",
+      "top": "#4b6668",
+      "pants": "#435361",
+      "outfit": "Jaket ringan biru kehijauan dan jeans"
+    },
+    "Male_Adult_06": {
+      "top": "#825463",
+      "pants": "#404852",
+      "outfit": "Kaos henley merah anggur dan jeans gelap"
+    },
+    "Male_Adult_07": {
+      "base": "Male_Adult_08",
+      "top": "#9c9c83",
+      "pants": "#414954",
+      "outfit": "Kemeja lengan gulung warna sage dan celana arang"
+    },
+    "Male_Adult_08": {
+      "top": "#738a9d",
+      "pants": "#3b4c62",
+      "outfit": "Kemeja biru dan celana panjang indigo"
+    },
+    "Male_Adult_09": {
+      "top": "#455162",
+      "pants": "#5d6974",
+      "outfit": "Kaos navy dan jeans batu"
+    },
+    "Male_Adult_10": {
+      "top": "#6e5157",
+      "pants": "#373b43",
+      "outfit": "Jaket ritsleting burgundi dan celana arang"
+    },
+    "Male_Adult_11": {
+      "top": "#536356",
+      "pants": "#51677a",
+      "outfit": "Kemeja lengan pendek zaitun dan jeans"
+    },
+    "Male_Adult_12": {
+      "top": "#4c647a",
+      "pants": "#617784",
+      "outfit": "Jaket denim, kaos putih, dan jeans biru"
+    },
+    "Male_Adult_13": {
+      "base": "Male_Adult_18",
+      "top": "#787269",
+      "pants": "#353c46",
+      "outfit": "Hoodie abu hangat dan celana arang"
+    },
+    "Male_Adult_14": {
+      "base": "Business_Male_06",
+      "top": "#a6aba3",
+      "pants": "#485159",
+      "outfit": "Kemeja warna sage pucat dan celana lurus"
+    },
+    "Male_Adult_15": {
+      "base": "Male_Adult_09",
+      "top": "#6c685d",
+      "pants": "#3c4d60",
+      "outfit": "Kaos warna tanah dan jeans gelap"
+    }
+  }
+}

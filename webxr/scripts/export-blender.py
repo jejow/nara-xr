@@ -8,6 +8,9 @@ import sys
 import bpy
 from mathutils import Vector
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from campus_avatars import rig_folder, texture_folder
+
 ROOT = Path(__file__).resolve().parents[2]
 MEDIA = ROOT / "webxr/public/media"
 FINAL = ROOT / "NARA/Assets/FinalProject"
@@ -90,12 +93,13 @@ def room(name, filename):
     print(f"EXPORTED ROOM {name} groups={len(merged)}", flush=True)
 
 
-def bind_material(material, folder, converted):
-    name = material.name.split(".")[0]
-    texture = converted / f"{name}_color.jpg"
-    opacity = folder / f"{name}_color.png" if name.endswith("opacity") else None
-    if not texture.exists() and not (opacity and opacity.exists()):
-        return
+def bind_material(material, textures):
+    name = material.name.split(".")[0].lower()
+    opacity = name.endswith("opacity")
+    extension = "png" if opacity else "jpg"
+    texture = textures / f"{name}_color.{extension}"
+    if not texture.is_file():
+        raise RuntimeError(f"Missing avatar texture: {texture}. Run campus_avatars.py before exporting.")
     material.use_nodes = True
     nodes = material.node_tree.nodes
     nodes.clear()
@@ -104,12 +108,7 @@ def bind_material(material, folder, converted):
     surface.inputs["Roughness"].default_value = .73
     surface.inputs["Metallic"].default_value = 0
     image = nodes.new("ShaderNodeTexImage")
-    image.image = bpy.data.images.load(str(opacity if opacity and opacity.exists() else texture), check_existing=True)
-    if opacity and max(image.image.size) > 512:
-        width, height = image.image.size[:]
-        ratio = 512 / max(width, height)
-        image.image.scale(round(width * ratio), round(height * ratio))
-        image.image.pack()
+    image.image = bpy.data.images.load(str(texture), check_existing=True)
     links = material.node_tree.links
     links.new(surface.outputs["BSDF"], output.inputs["Surface"])
     links.new(image.outputs["Color"], surface.inputs["Base Color"])
@@ -123,32 +122,19 @@ def bind_material(material, folder, converted):
 
 def actor(name):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    from tempfile import TemporaryDirectory
-    folder = FINAL / "Characters/Rocketbox" / name
-    bpy.ops.import_scene.fbx(filepath=str(folder / "Actor.fbx"), use_anim=False)
-    with TemporaryDirectory(prefix="nara-avatar-") as work:
-        converted = Path(work)
-        for texture in folder.glob("*_color.png"):
-            if "opacity" in texture.name:
-                continue
-            image = bpy.data.images.load(str(texture), check_existing=True)
-            width, height = image.size[:]
-            if max(width, height) > 512:
-                scale = 512 / max(width, height)
-                image.scale(round(width * scale), round(height * scale))
-            image.filepath_raw = str(converted / (texture.stem + ".jpg"))
-            image.file_format = "JPEG"
-            image.save(quality=88)
-        for material in list(bpy.data.materials):
-            if material.users:
-                bind_material(material, folder, converted)
-        for obj in bpy.context.scene.objects:
-            if obj.type != "MESH" or not obj.data.shape_keys:
-                continue
-            for key in list(obj.data.shape_keys.key_blocks)[1:][::-1]:
-                if not key.name.lower().endswith(tuple(s.lower() for s in EXPRESSIONS)):
-                    obj.shape_key_remove(key)
-        export(MEDIA / "avatars" / f"{name}.glb", avatars=True)
+    bpy.ops.import_scene.fbx(filepath=str(rig_folder(name) / "Actor.fbx"), use_anim=False, use_custom_props=False)
+    textures = texture_folder(name)
+    for material in bpy.data.materials:
+        if material.users:
+            bind_material(material, textures)
+    expressions = tuple(label.lower() for label in EXPRESSIONS)
+    for obj in bpy.context.scene.objects:
+        if obj.type != "MESH" or not obj.data.shape_keys:
+            continue
+        for key in list(obj.data.shape_keys.key_blocks)[1:][::-1]:
+            if not key.name.lower().endswith(expressions):
+                obj.shape_key_remove(key)
+    export(MEDIA / "avatars" / f"{name}.glb", avatars=True)
     print(f"EXPORTED AVATAR {name}", flush=True)
 
 

@@ -48,11 +48,12 @@ Kode berlaku tiga jam. Kiriman yang selesai diproses dihapus dari penyimpanan tr
 - **IF 110** memakai empat baris kursi kayu, keramik, pintu oranye, gorden bermotif, dan layar PPT. Versi WebXR ini mengikuti foto IF 101 milik tim sebagai dasar adaptasi. [Model Blender](../assets/blender/NARA-IF-110.blend)
 - **Ruang Seminar** memakai dua busur kursi berlapis kain, lantai kayu, jendela tinggi, rak buku, dan area presentasi di sisi yang terbuka. NPC menghadap ke tengah, dengan lorong di antara kedua sisi baris. [Model Blender](../assets/blender/NARA-Oxford-Seminar.blend)
 
-Di setiap ruang, 24 anggota audiens diambil acak dari 30 profil Rocketbox. Gerakan memakai data duduk, bicara, dan angkat tangan dari NARA dengan penyesuaian kerangka di browser. [Daftar aset dan lisensi](../docs/ASSETS.md)
+Di setiap ruang, 24 mahasiswa dipilih secara acak dari 30 profil. Busananya mencakup kemeja kasual, jaket ringan, kardigan, jeans, celana panjang, rok, dan beberapa gaya berhijab. Avatar diadaptasi dari Rocketbox dan memakai animasi duduk, bicara, dan angkat tangan NARA. [Rancangan busana dan sumber rig](scripts/campus-cast.json) · [Daftar aset dan lisensi](../docs/ASSETS.md)
 
-Aset WebXR untuk build publik tersedia di `public/media/`. Untuk mengganti aset tersebut, ekspor ulang dari repo NARA dengan Blender 5.2, Pillow, dan soundfile.
+Aset WebXR untuk build publik tersedia di `public/media/`. Untuk mengekspor ulang dari repositori, gunakan Blender 5.2 dan Python dengan Pillow, NumPy, serta soundfile. Siapkan tekstur mahasiswa sebelum menjalankan ekspor Blender.
 
 ```powershell
+python scripts/campus_avatars.py
 & 'C:/Program Files/Blender Foundation/Blender 5.2/blender.exe' -b --python-exit-code 20 -P scripts/export-blender.py -- rooms avatars
 python scripts/export-static.py
 ```
