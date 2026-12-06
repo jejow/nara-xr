@@ -24,10 +24,10 @@ export function elevenLabsRequest(config, text, language, profile, style, kind) 
   // Catalog portraits alternate gender. Advance through the same pool once per pair of portraits.
   const slot = Math.floor(profile.portrait / 2);
   const voice = voices[(slot + (language === "en" ? 2 : 0)) % voices.length];
-  const expression = style === "formal" || kind === "feedback" ? "thoughtful" : "curious";
+  const delivery = style === "formal" || kind === "feedback" ? "[thoughtful] " : "";
   return {
     url: endpoint + voice + "/stream?output_format=pcm_24000",
     headers: { "xi-api-key": config.key },
-    payload: { model_id: "eleven_v4_turbo", language_code: language, text: "[" + expression + "] " + text }
+    payload: { model_id: "eleven_v4_turbo", language_code: language, text: delivery + text }
   };
 }

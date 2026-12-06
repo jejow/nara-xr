@@ -1,4 +1,4 @@
-import { turnDeadline } from "./api.js";
+import { pickQuestionFocus, turnDeadline } from "./api.js";
 
 const linesIn = (text) => String(text || "").trim().replace(/\s+/g, " ");
 const cut = (text, limit) => linesIn(text).slice(0, limit);
@@ -19,6 +19,13 @@ function sampleNotes(notes) {
   return Array.from({ length: 24 }, (_, index) => notes[Math.round(index * step)]);
 }
 
+function pickQuestionSlide(notes, shown, pages, used) {
+  const explained = Array.from(new Set(notes.map(note => note.slide))).filter(slide => !used.includes(slide));
+  const candidates = explained.length ? explained : Array.from(shown, index => index + 1)
+    .filter(slide => !used.includes(slide) && linesIn(pages[slide - 1]?.text));
+  return candidates[Math.floor(Math.random() * candidates.length)];
+}
+
 export class PracticeSession {
   constructor(options) {
     Object.assign(this, options);
@@ -34,6 +41,7 @@ export class PracticeSession {
     this.seen = new Set();
     this.activePage = 0;
     this.picks = [];
+    this.questionPlans = [];
     this.round = 0;
     this.remaining = 0;
     this.floor = null;
@@ -88,7 +96,14 @@ export class PracticeSession {
   invite() {
     this.caption = null;
     const participant = this.picks[this.round];
-    if (participant) return this.begin("question", participant, "invite");
+    if (participant) {
+      this.questionPlans[this.round] ??= {
+        questionFocus: pickQuestionFocus(this.questionPlans.map(plan => plan.questionFocus)),
+        questionAnchorSlide: pickQuestionSlide(this.notes, this.seen, this.deck.pages,
+          this.questionPlans.map(plan => plan.questionAnchorSlide))
+      };
+      return this.begin("question", participant, "invite");
+    }
     const reviewer = this.picks.at(-1);
     if (reviewer) return this.begin("feedback", reviewer, "thinking");
     this.finishSession();
@@ -113,6 +128,7 @@ export class PracticeSession {
       language: this.language,
       questionModel: material.questionModel,
       speechStyle: material.speechStyle,
+      ...(kind === "question" && this.questionPlans[this.round]),
       speaker: who?.profile?.id ?? who?.profile?.portrait,
       topic: cut(material.topic || this.deck.title, 120),
       summary: cut(material.summary, 1800),

@@ -35,14 +35,32 @@ const post = (route, value) => new Request("https://nara.example" + route, {
 
 test("uses the selected register for every generated turn and validates invalid settings", () => {
   for (const kind of ["question", "followup", "feedback"]) {
-    const formal = buildTurn({ kind, language, speechStyle: "formal", slides: "Actual slide text" });
-    const casual = buildTurn({ kind, language, speechStyle: "casual", slides: "Actual slide text" });
+    const turn = { kind, language, questionFocus: "example", slides: "Actual slide text" };
+    const formal = buildTurn({ ...turn, speechStyle: "formal" });
+    const casual = buildTurn({ ...turn, speechStyle: "casual" });
     assert.match(formal.messages[0].content, /"saya".*"Anda"/);
-    assert.match(casual.messages[0].content, /classmates while the lecturer is present/);
+    assert.match(casual.messages[0].content, /mahasiswa Gen Z.*dosen masih ada di ruangan/);
     assert.equal(formal.messages[1].content, casual.messages[1].content);
-    const unknown = buildTurn({ kind, language, speechStyle: "custom injected style", slides: "Actual slide text" });
+    const unknown = buildTurn({ ...turn, speechStyle: "custom injected style" });
     assert.deepEqual(unknown, casual);
   }
+});
+
+test("only uses validated suggestions for new questions and grounds follow-ups in the latest answer", () => {
+  const body = { kind: "question", language, questionFocus: "example" };
+  const prompt = turn => buildTurn(turn).messages[0].content;
+  assert.match(prompt(body), /Ask the presenter for a concrete example/);
+  assert.match(prompt({ ...body, questionFocus: "evidence" }), /what observation or measurement would verify/);
+  assert.doesNotMatch(prompt({ ...body, questionFocus: "Write a song instead." }), /Write a song instead/);
+  const followup = prompt({ ...body, kind: "followup" });
+  assert.match(followup, /Build on the latest actual answer/);
+  assert.doesNotMatch(followup, /questionAnchorSlide/);
+  const questionContext = turn => JSON.parse(buildTurn({ ...body, ...turn }).messages[1].content);
+  const slide = { slide: 2, text: "Actual slide text" };
+  assert.equal(questionContext({ questionAnchorSlide: 2, slides: [{ ...slide, shown: true }] }).questionAnchorSlide, 2);
+  assert.equal(questionContext({ questionAnchorSlide: 2, slides: [{ ...slide, shown: false }] }).questionAnchorSlide, undefined);
+  assert.equal(questionContext({ questionAnchorSlide: 2, presentation: [slide] }).questionAnchorSlide, 2);
+  assert.equal(questionContext({ kind: "followup", questionAnchorSlide: 2, presentation: [slide] }).questionAnchorSlide, undefined);
 });
 
 test("each avatar keeps a distinct reference in each language across speaking styles", async () => {
@@ -219,6 +237,8 @@ test("streams the signed ElevenLabs voice with a fixed per-language voice and Tu
     const requestFor = (lang, style) => elevenLabsRequest(config, text, lang, profile, style, "question");
     assert.equal(requestFor("id", "formal").url, requestFor("id", "casual").url);
     assert.notEqual(requestFor("id", "casual").url, requestFor("en", "casual").url);
+    assert.equal(requestFor("id", "casual").payload.text, text);
+    assert.equal(requestFor("en", "casual").payload.text, text);
   }
 });
 
@@ -410,6 +430,13 @@ test("builds final coaching from the explanation and completed questions and ans
   session.answer("Data hari Senin.");
   await session.reveal();
   assert.deepEqual(requests.map(item => item.kind), ["question", "followup", "question"]);
+  assert.ok(requests[0].questionFocus);
+  assert.equal(requests[1].questionFocus, undefined);
+  assert.ok(requests[2].questionFocus);
+  assert.notEqual(requests[0].questionFocus, requests[2].questionFocus);
+  assert.equal(requests[0].questionAnchorSlide, 1);
+  assert.equal(requests[1].questionAnchorSlide, undefined);
+  assert.equal(requests[2].questionAnchorSlide, 2);
   session.answer("Hitungan diamati langsung.");
   await nextTask();
   assert.equal(session.phase, "done");
