@@ -1,4 +1,4 @@
-import { pickQuestionFocus, rehearsalConversation, turnDeadline } from "./api.js";
+import { pickQuestionFocus, questionModels, rehearsalConversation, turnDeadline } from "./api.js";
 
 const linesIn = (text) => String(text || "").trim().replace(/\s+/g, " ");
 const cut = (text, limit) => linesIn(text).slice(0, limit);
@@ -210,7 +210,9 @@ export class PracticeSession {
       if (signal.aborted) return null;
       if (response.ok && typeof result.text === "string" && result.text.trim()) {
         this.observe(kind === "feedback" ? "feedback" : "text", since);
+        const fallbackModel = questionModels.find(model => model.id === result.fallbackModel)?.label;
         const line = { text: cut(result.text, 600), profile: who.profile, language, speech: result.speech,
+          ...(fallbackModel && { fallbackModel }),
           ...(kind === "feedback" && { review: result.review }) };
         const audio = this.prepare?.(line, signal);
         this.waiting = null;
@@ -218,7 +220,7 @@ export class PracticeSession {
         this.report();
         return { line, voiceReady };
       }
-      this.notice = ["rate", "budget", "timeout", "review"].includes(result.error) ? result.error :
+      this.notice = ["rate", "budget", "timeout", "review", "auth", "credits", "model", "empty", "providerRequest"].includes(result.error) ? result.error :
         response.status === 429 ? "rate" : "provider";
     } catch (error) {
       if (signal.aborted) return null;

@@ -114,6 +114,11 @@ export class HeadsetPanel {
     g.fillStyle = muted;
     g.font = "30px Inter, Arial";
     page.body.forEach((line, index) => g.fillText(line, 38, 174 + index * 35, 944));
+    if (view.modelStatus) {
+      g.fillStyle = soft;
+      g.font = "23px Inter, Arial";
+      g.fillText(view.modelStatus, 38, 385, 944);
+    }
 
     if (this.reviewPage > 0) this.button(38, 408, 210, 73, t.back, "review-prev");
     if (this.reviewPage + 1 < pages.length) this.button(264, 408, 210, 73, t.next, "review-next");

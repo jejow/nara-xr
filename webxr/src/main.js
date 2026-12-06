@@ -136,8 +136,13 @@ function layoutInfo() {
   return parts.join(" ");
 }
 
+function modelNotice() {
+  const model = session.caption?.fallbackModel || session.feedback?.fallbackModel;
+  return model ? t().modelFallback.replace("{model}", model) : "";
+}
+
 function paintMessages() {
-  const parts = [sessionMessage, t()[session.notice], roomMessage].filter(Boolean);
+  const parts = [sessionMessage, t()[session.notice], modelNotice(), roomMessage].filter(Boolean);
   $("session-message").hidden = !parts.length;
   $("session-message").textContent = parts.join(" ");
   const micText = t()[microphoneState] + (microphoneState === "loadingMic" && microphonePercent ? " · " + microphonePercent + "%" : "");
@@ -172,9 +177,10 @@ function phaseView() {
   const feedback = phase === "done" && session.feedback;
   const line = (spokenLine?.opening ? session.caption : null) || spokenLine || session.caption || feedback;
   const wait = dialogueWait();
+  const modelStatus = modelNotice();
   return {
     room: labels[settings.room], title: phase === "thinking" && session.floorKind === "feedback" ? labels.feedback : labels[phase],
-    detail, wait, caption: line?.text, line, review: feedback?.review,
+    detail, wait, caption: line?.text, line, review: feedback?.review, modelStatus,
     primary: ready ? primary : "", canType: presenting || answering, canPause: presenting,
     canSkip: answering || (retrying && !session.discussing), canEndQuestions: session.discussing,
     skipLabel: labels[retrying ? "finishPractice" : "skip"],
@@ -185,7 +191,7 @@ function phaseView() {
     slide: labels.slide + " " + (pageIndex + 1) + "/" + deck.pages.length,
     labels, draft: $("draft").value, audio: settings.audio,
     speechStyle: phase === "setup" || presenting ? labels[settings.speechStyle === "formal" ? "speechFormal" : "speechCasual"] : "",
-    help: deckProgress || wait || (inXR && timeUp) || sessionMessage || labels[session.notice] || ""
+    help: deckProgress || wait || (inXR && timeUp) || sessionMessage || labels[session.notice] || modelStatus
   };
 }
 

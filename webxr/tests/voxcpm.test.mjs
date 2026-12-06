@@ -282,7 +282,7 @@ test("only the managed live model handles audience turns and consumes its quota"
   let reserved = 0;
   const generated = await handleTurn(legacy(), (url, options) => {
     assert.equal(options.headers.Authorization, "Bearer " + managedKey);
-    assert.equal(JSON.parse(options.body).model, "gpt-5.6-sol");
+    assert.equal(JSON.parse(options.body).model, "gpt-6.1-sol");
     return Response.json({ choices: [{ message: { content: JSON.stringify({ text }) } }] });
   }, { managedKey, reserveManaged: () => ++reserved === 1 });
   assert.deepEqual(await generated.json(), { text });
@@ -294,9 +294,72 @@ test("uses the selected model for both NPC question types and GPT-6.1 Sol for th
     for (const { id } of questionModels) {
       assert.equal(buildTurn({ kind, language, questionModel: id }).model, id);
     }
-    assert.equal(buildTurn({ kind, language }).model, "gpt-5.6-sol");
+    assert.equal(buildTurn({ kind, language }).model, "gpt-6.1-sol");
   }
   assert.equal(buildTurn({ kind: "feedback", language, questionModel: "gpt-5.6-sol" }).model, "gpt-6.1-sol");
+});
+
+test("routes a timed out or truncated question to one fast backup with the original context", async () => {
+  const managedKey = "sk-" + "m".repeat(20);
+  const input = { kind: "question", language, questionModel: "gpt-6.2-sol", remainingSeconds: 70, topic: "Kursi kampus" };
+  for (const outcome of ["timeout", "gateway", "truncated"]) {
+    const sent = [];
+    let quota = 0, speech = 0;
+    const result = await handleTurn(post("/api/turn", input), (url, options) => {
+      sent.push(JSON.parse(options.body));
+      if (sent.length > 1) return Response.json({ choices: [{ message: { content: JSON.stringify({ text }) } }] });
+      if (outcome === "timeout") throw new DOMException("test deadline", "TimeoutError");
+      if (outcome === "gateway") return new Response(null, { status: 502 });
+      return Response.json({ choices: [{ finish_reason: "length", message: { content: '{"text":"Belum selesai' } }] });
+    }, { managedKey, reserveManaged: () => ++quota === 1, speechGrant: line => {
+      assert.equal(line, text);
+      speech++;
+      return { provider: "test" };
+    } });
+    assert.equal(result.status, 200);
+    assert.deepEqual(await result.json(), { text, fallbackModel: "gpt-5.6-terra", speech: { provider: "test" } });
+    assert.deepEqual(sent.map(call => call.model), ["gpt-6.2-sol", "gpt-5.6-terra"]);
+    assert.deepEqual(sent[0].messages, sent[1].messages);
+    assert.equal(sent[0].reasoning_effort, "low");
+    assert.equal(sent[1].reasoning_effort, undefined);
+    assert.equal(quota, 1);
+    assert.equal(speech, 1);
+  }
+});
+
+test("uses a dedicated feedback backup and returns valid text if voice authorization fails", async () => {
+  const payloads = [];
+  const result = await handleTurn(post("/api/turn", { kind: "feedback", language }), (url, options) => {
+    payloads.push(JSON.parse(options.body));
+    const value = payloads.length === 1 ? { text } : { text, review: finalReview };
+    return Response.json({ choices: [{ message: { content: JSON.stringify(value) } }] });
+  }, { managedKey: "sk-" + "m".repeat(20), speechGrant: () => { throw new Error("voice unavailable"); } });
+  assert.equal(result.status, 200);
+  assert.deepEqual(payloads.map(call => call.model), ["gpt-6.1-sol", "gpt-6-astra"]);
+  assert.deepEqual(await result.json(), { text, review: finalReview, fallbackModel: "gpt-6-astra" });
+});
+
+test("skips model fallback for account errors, rate limits, cancellations, and invalid input", async () => {
+  const managedKey = "sk-" + "m".repeat(20);
+  for (const [status, expected] of [[401, "auth"], [403, "auth"], [402, "credits"], [429, "rate"], [400, "providerRequest"]]) {
+    let calls = 0;
+    const result = await handleTurn(post("/api/turn", { kind: "question", language }), () => {
+      calls++;
+      return Response.json({ error: { message: "example" } }, { status });
+    }, { managedKey });
+    assert.deepEqual(await result.json(), { error: expected });
+    assert.equal(calls, 1);
+  }
+  const controller = new AbortController();
+  const request = new Request(post("/api/turn", { kind: "question", language }), { signal: controller.signal });
+  let calls = 0;
+  const result = await handleTurn(request, () => {
+    calls++;
+    controller.abort();
+    return new Response(null, { status: 502 });
+  }, { managedKey });
+  assert.deepEqual(await result.json(), { error: "timeout" });
+  assert.equal(calls, 1);
 });
 
 function rehearsal(options = {}) {
@@ -356,10 +419,11 @@ test("offers a live retry when a question fails without inserting a scripted tur
   assert.equal(session.phase, "retry");
   assert.equal(session.turns.length, 0);
   assert.equal(session.waitStatus(), null);
-  fetchMock.mock.mockImplementation(async () => Response.json({ text }));
+  fetchMock.mock.mockImplementation(async () => Response.json({ text, fallbackModel: "gpt-5.6-terra" }));
   await session.retry();
   assert.equal(session.phase, "answer");
   assert.equal(played[0].text, text);
+  assert.equal(session.caption.fallbackModel, "GPT-5.6 Terra");
 });
 
 test("prioritizes the slide and the explanation the presenter actually gave", () => {
@@ -543,8 +607,10 @@ test("paginates the detailed report on the headset without dropping its final se
       fillText: value => displayed.add(value), measureText: value => ({ width: value.length * 15 }) },
     input: () => assert.fail("navigating the report should not change presentation slides")
   });
-  panel.setView({ room: "Kelas", caption: "Ringkasan singkat.", review: finalReview, labels: copy.id, primary: "Latihan lagi" });
+  const modelStatus = copy.id.modelFallback.replace("{model}", "GPT-6 Astra");
+  panel.setView({ room: "Kelas", caption: "Ringkasan singkat.", review: finalReview, labels: copy.id, primary: "Latihan lagi", modelStatus });
   assert.ok(displayed.has(copy.id.reviewSummary));
+  assert.ok(displayed.has(modelStatus));
   let pages = 1;
   while (panel.keys.some(item => item.action === "review-next") && pages < 20) {
     panel.press("review-next");
