@@ -14,10 +14,11 @@ const fetchJSON = async (path) => {
   return response.json();
 };
 
-function slideQuad(center, normal, width, ratio, material) {
+function slideQuad(center, normal, width, ratio, material, up = T.Object3D.DEFAULT_UP) {
   const screen = new T.Mesh(new T.PlaneGeometry(width, width / ratio), material);
   screen.position.copy(center).addScaledVector(normal, .007);
-  screen.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), normal);
+  screen.up.copy(up);
+  screen.lookAt(screen.position.clone().add(normal));
   return screen;
 }
 
@@ -150,7 +151,10 @@ export class Classroom {
     this.room.add(slideQuad(screenAt, screenDir, screenWidth, 16 / 9, this.slideMaterial));
     if (marks.NaraConfidenceScreen) {
       const center = v(marks.NaraConfidenceScreen);
-      this.room.add(slideQuad(center, v(marks.NaraConfidenceNormal).sub(center).normalize(), .422, 16 / 9, this.slideMaterial));
+      const normal = v(marks.NaraConfidenceNormal).sub(center).normalize();
+      // The far edge of the lectern monitor is the top of the slide for the presenter.
+      const up = center.clone().sub(v(marks.NaraPresenter));
+      this.room.add(slideQuad(center, normal, .422, 16 / 9, this.slideMaterial, up));
     }
     this.audience = new Audience(this.crowd, motions, name === "university");
     this.positionPose(this.perspective || "presenter", this.renderer.xr.isPresenting);
