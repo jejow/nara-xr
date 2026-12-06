@@ -119,3 +119,20 @@ test("replaces a queued deck safely and clears files after disconnect or expirat
   await cleanCompanion(store, started + 3 * 60 * 60 * 1000 + 1);
   assert.equal(await store.get("rooms/" + laptop.code, { type: "json" }), null);
 });
+
+test("keeps queued decks through a long presentation and allows replacing a stalled load", async () => {
+  const { create, join, command, part, advance, store } = setup();
+  const laptop = await create();
+  const headset = await join(laptop, "Headset");
+  const begin = name => command(laptop, "begin", { target: headset.id, name, size: 12 });
+  const { transfer } = await (await begin("First.pptx")).json();
+  assert.equal((await part(laptop, transfer.id, 0, new Uint8Array(12))).status, 200);
+  advance(16 * 60 * 1000);
+  assert.equal((await (await command(headset, "sync")).json()).transfer.state, "queued");
+  assert.equal((await command(headset, "claim", { id: transfer.id })).status, 200);
+  advance(16 * 60 * 1000);
+  assert.equal((await (await command(headset, "sync")).json()).transfer.state, "failed");
+  assert.equal((await command(headset, "claim", { id: transfer.id })).status, 409);
+  assert.equal((await begin("Second.pptx")).status, 200);
+  assert.equal(await store.get("decks/" + laptop.code + "/" + transfer.id + "/0", { type: "arrayBuffer" }), null);
+});

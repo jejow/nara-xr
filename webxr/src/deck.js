@@ -38,18 +38,13 @@ function artwork(width = 1280, height = 720) {
   return canvas;
 }
 
-async function imageBlob(canvas) {
-  // HTMLCanvasElement.toBlob may wait for an idle callback while immersive XR is rendering.
-  if (typeof OffscreenCanvas === "function" && OffscreenCanvas.prototype.convertToBlob) {
-    try {
-      const output = new OffscreenCanvas(canvas.width, canvas.height);
-      output.getContext("2d").drawImage(canvas, 0, 0);
-      return await output.convertToBlob({ type: "image/jpeg", quality: .85 });
-    } catch {}
-  }
+function imageBlob(canvas) {
+  // Encode during Setup. Async canvas encoders can stall while immersive XR owns the display.
+  const prefix = "data:image/jpeg;base64,";
   const data = canvas.toDataURL("image/jpeg", .85);
-  if (!data.startsWith("data:image/jpeg;base64,")) throw new Error("Pratinjau gambar gagal dibuat.");
-  return new Blob([Uint8Array.from(atob(data.split(",")[1]), letter => letter.charCodeAt(0))], { type: "image/jpeg" });
+  if (!data.startsWith(prefix)) throw new Error("Pratinjau gambar gagal dibuat.");
+  const bytes = Uint8Array.from(atob(data.slice(prefix.length)), letter => letter.charCodeAt(0));
+  return new Blob([bytes], { type: "image/jpeg" });
 }
 
 function summarize(text) { return text.replace(/\s+/g, " ").trim().slice(0, 7000); }
@@ -70,7 +65,7 @@ async function pdfPages(file, progress) {
         page.getTextContent(),
         page.render({ canvas, viewport, background: "#ffffff" }).promise
       ]);
-      pages.push({ blob: await imageBlob(canvas), text: summarize(content.items.map(item => item.str || "").join(" ")) });
+      pages.push({ blob: imageBlob(canvas), text: summarize(content.items.map(item => item.str || "").join(" ")) });
       page.cleanup();
     }
     return { pages, actual: doc.numPages };
@@ -253,7 +248,7 @@ async function drawOffice(slide, path, archive, metadata) {
   const notesPart = Array.from(links.values()).find(entry => entry.type === "notesSlide")?.path;
   const notes = notesPart ? await archive.doc(notesPart) : null;
   const text = all(shapes, "t").concat(all(notes, "t")).map(el => el.textContent).join(" ");
-  return { blob: await imageBlob(canvas), text: summarize(text) };
+  return { blob: imageBlob(canvas), text: summarize(text) };
 }
 
 async function pptxPages(file, progress) {
@@ -340,7 +335,7 @@ async function binaryPages(file, progress) {
     for (const line of wrapText(g, title || file.name, 1120).slice(0, 3)) { g.fillText(line, 65, y); y += 51; }
     g.font = "27px Arial";
     if (rest.length) for (const line of wrapText(g, rest.join("\n"), 1120).slice(0, Math.floor((675 - y) / 37))) { g.fillText(line, 65, y + 10); y += 37; }
-    pages.push({ blob: await imageBlob(canvas), text: summarize(value) });
+    pages.push({ blob: imageBlob(canvas), text: summarize(value) });
   }
   return { pages, actual: texts.length, layout: "text" };
 }
@@ -354,7 +349,7 @@ async function photoPage(file, progress, ocr) {
   g.fillStyle = "#fff";
   g.fillRect(0, 0, canvas.width, canvas.height);
   g.drawImage(image, 0, 0, canvas.width, canvas.height);
-  const blob = await imageBlob(canvas);
+  const blob = imageBlob(canvas);
   return { pages: [{ blob, text: ocr ? await recognizeImage(blob) : "" }], actual: 1 };
 }
 

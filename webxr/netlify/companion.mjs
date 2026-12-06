@@ -90,6 +90,8 @@ function authenticate(room, request) {
 
 const online = (device, now) => now - device.seenAt < onlineWindow;
 const activeTransfer = transfer => transfer && ["uploading", "queued", "loading"].includes(transfer.state);
+const stalledTransfer = (transfer, now) => ["uploading", "loading"].includes(transfer?.state) &&
+  now - transfer.updatedAt >= transferLifetime;
 
 function transferView(transfer) {
   if (!transfer) return null;
@@ -98,11 +100,13 @@ function transferView(transfer) {
 }
 
 function roomView(room, device, now) {
-  const result = { expiresAt: room.expiresAt, transfer: transferView(device.transfer) };
+  const visibleTransfer = transfer => stalledTransfer(transfer, now)
+    ? { ...transferView(transfer), state: "failed" } : transferView(transfer);
+  const result = { expiresAt: room.expiresAt, transfer: visibleTransfer(device.transfer) };
   if (device.role === "companion") result.devices = Object.values(room.devices).map(peer => ({
     id: peer.id, name: peer.name, role: peer.role, online: online(peer, now),
     seenAt: peer.seenAt, activity: peer.activity, previewId: peer.preview?.id,
-    transfer: transferView(peer.transfer)
+    transfer: visibleTransfer(peer.transfer)
   }));
   return result;
 }
@@ -171,8 +175,7 @@ function startTransfer(room, device, body, now) {
   const size = integer(body.size, 1, maxDeckBytes);
   requireValue(size && name && !/[\\/]/.test(name) && deckExtensions.includes(deckExtension(name)), 400, "file");
   const previous = target.transfer;
-  requireValue(!previous || !["uploading", "loading"].includes(previous.state) ||
-    now - previous.updatedAt >= transferLifetime, 409, "transferBusy");
+  requireValue(!["uploading", "loading"].includes(previous?.state) || stalledTransfer(previous, now), 409, "transferBusy");
   const transfer = {
     id: randomBytes(12).toString("hex"), owner: device.id, name, size, parts: Math.ceil(size / deckPartBytes),
     state: "uploading", received: 0, updatedAt: now
@@ -203,7 +206,7 @@ function findDownload(device, id) {
 function transferStep(room, device, body, now) {
   const transfer = body.action === "cancel" ? findUpload(room, device, body.id) : findDownload(device, body.id);
   if (body.action === "claim") {
-    requireValue(["queued", "loading"].includes(transfer.state) && now - transfer.updatedAt < transferLifetime, 409, "transfer");
+    requireValue(["queued", "loading"].includes(transfer.state) && !stalledTransfer(transfer, now), 409, "transfer");
     transfer.state = "loading";
     transfer.updatedAt = now;
     return { value: { transfer: transferView(transfer) } };

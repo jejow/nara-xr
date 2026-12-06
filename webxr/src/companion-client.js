@@ -176,12 +176,12 @@ export class CompanionLink {
         const response = await this.api(identity, { action: "download", id: claimed.id, index }, {}, signal);
         return response.arrayBuffer();
       }, signal);
-      if (part.byteLength !== Math.min(deckPartBytes, claimed.size - bytes)) throw new CompanionError("transfer");
+      if (part.byteLength !== Math.min(deckPartBytes, claimed.size - bytes)) throw new CompanionError("transfer", 422);
       parts.push(part);
       bytes += part.byteLength;
       progress(bytes, claimed.size);
     }
-    if (bytes !== claimed.size) throw new CompanionError("transfer");
+    if (bytes !== claimed.size) throw new CompanionError("transfer", 422);
     return new File(parts, claimed.name);
   }
 

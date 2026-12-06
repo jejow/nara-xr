@@ -139,7 +139,8 @@ function renderPresenter(device) {
   showText("companion-dialogue", activity?.caption || "");
   renderClock();
   const transfer = device.transfer;
-  const justSent = lastSent?.target === device.id && lastSent.id !== transfer?.id;
+  if (lastSent?.target === device.id && lastSent.previous !== transfer?.id) lastSent = null;
+  const justSent = lastSent?.target === device.id;
   const message = fileIssue || (uploading ? t.uploading :
     justSent ? lastSent.name + " · " + t.queued : transfer ?
       transfer.name + " · " + (t[transfer.state] || t.uploading) + (transfer.state === "failed" && transfer.error ? " " + transfer.error : "") : "");
@@ -213,7 +214,7 @@ $("companion-upload").onsubmit = async event => {
     const sent = await link.upload(device.id, file, (bytes, total) => {
       $("companion-progress").value = Math.round(bytes / total * 100);
     });
-    lastSent = { ...sent, target: device.id };
+    lastSent = { name: sent.name, target: device.id, previous: device.transfer?.id };
     $("companion-file").value = "";
   } catch (error) { fileIssue = companionMessage(error, t); }
   finally { uploading = false; render(); }
